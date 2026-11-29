@@ -54,7 +54,7 @@ panels().forEach(function (p) {
         tasks.currentConfigGroup = ["General"];
         tasks.writeConfig("launchers", mainPins);
     }
-    // the wallpaper picker lives inside the launcher now (Meta+Shift+W, the wheel over the emblem)
+    // the wallpaper picker lives inside the launcher now (Meta+Shift+W)
     old = old.concat(have["com.zinoxx.wallpicker"] || []);
     old.forEach(function (w) { w.remove(); });
     if (ARGS.with_tiling) one(ARGS.tiling);
