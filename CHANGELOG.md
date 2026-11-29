@@ -8,6 +8,19 @@
   LED strip shows only when the Room service drives one (`strip.enabled`). The control center and the status island
   include the screen (All on/off, wheel dimming).
 
+**Update check**
+- Updates are graded on three levels instead of "very important or nothing": recommended (Clawd's bubble only),
+  important (a notification) and URGENT (a notification that stays). URGENT means a high or critical security
+  fix (CVSS 7.0+) or a hole exploited in the wild, and every CVE is checked against NVD and CISA's list of
+  exploited holes, not taken on Claude's word.
+- It now notices when updates pile up: 10+ days since the last full update or 200+ waiting is recommended,
+  30+ days important, and a partial upgrade (packages installed against newer repos without the rest) is
+  flagged too. It reminds you once a week and goes away after a full update.
+- Many more packages get their changelog and security advisories looked up: media and image libraries,
+  compression and archive tools, interpreters, network services, and browser engines.
+- The notice keeps every open finding, the highest one first, and a finding raised to a higher level shows
+  again. The bar's card and the desk bubble are coloured by level.
+
 ## 1.1.3 (2026-11-29)
 
 **Launcher**

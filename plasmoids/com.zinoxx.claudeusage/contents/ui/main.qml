@@ -528,15 +528,19 @@ PlasmoidItem {
                         }
                     }
 
-                    // an important update (update-check.py): what it is, the care it needs, the full report
+                    // an update the update check flagged (update-check.py): what it is, the care it needs, the full report;
+                    // its colour says the level: green recommended, orange important, red urgent
                     Rectangle {
+                        id: updateCard
+                        readonly property string level: root.updateInfo ? String(root.updateInfo.level ?? "important") : ""
+                        readonly property color tone: level === "urgent" ? pal.red : level === "important" ? pal.orange : pal.green
                         visible: root.updating
                         Layout.fillWidth: true
                         implicitHeight: updateRow.implicitHeight + 2 * Tokens.space.md
                         radius: Tokens.radius.md
-                        color: C.alpha(pal.green, 0.12)
+                        color: C.alpha(updateCard.tone, 0.12)
                         border.width: 1
-                        border.color: C.alpha(pal.green, 0.4)
+                        border.color: C.alpha(updateCard.tone, 0.4)
                         RowLayout {
                             id: updateRow
                             anchors { left: parent.left; right: parent.right; verticalCenter: parent.verticalCenter; margins: Tokens.space.md }
@@ -544,11 +548,11 @@ PlasmoidItem {
                             Rectangle {
                                 implicitWidth: 34; implicitHeight: 34
                                 radius: Tokens.radius.sm
-                                color: pal.green
+                                color: updateCard.tone
                                 Layout.alignment: Qt.AlignTop
                                 Text {
                                     anchors.centerIn: parent
-                                    text: "system_update_alt"
+                                    text: updateCard.level === "urgent" ? "gpp_maybe" : "system_update_alt"
                                     color: pal.surfaceLowest
                                     font.family: Tokens.font.icons
                                     font.pixelSize: 22
@@ -559,7 +563,7 @@ PlasmoidItem {
                                 Layout.fillWidth: true
                                 Text {
                                     text: root.updateInfo ? String(root.updateInfo.title ?? "Important Cachy update!") : ""
-                                    color: pal.green
+                                    color: updateCard.tone
                                     font.family: Tokens.font.ui
                                     font.weight: Font.Bold
                                     font.pixelSize: Tokens.size.body
@@ -569,6 +573,15 @@ PlasmoidItem {
                                     color: pal.fg
                                     font.family: Tokens.font.ui
                                     font.pixelSize: Tokens.size.body
+                                    wrapMode: Text.Wrap
+                                    Layout.fillWidth: true
+                                }
+                                Text {
+                                    visible: text !== ""
+                                    text: root.updateInfo && root.updateInfo.more ? root.updateInfo.more.map(m => "Also: " + m).join("\n") : ""
+                                    color: pal.fgDim
+                                    font.family: Tokens.font.ui
+                                    font.pixelSize: Tokens.size.label
                                     wrapMode: Text.Wrap
                                     Layout.fillWidth: true
                                 }
@@ -587,7 +600,7 @@ PlasmoidItem {
                                     Pill {
                                         palette: pal
                                         text: "Got it"
-                                        accent: pal.green
+                                        accent: updateCard.tone
                                         onAccent: pal.surfaceLowest
                                         size: 28
                                         onClicked: root.updateDone()

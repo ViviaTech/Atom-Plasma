@@ -1,0 +1,34 @@
+{
+ "caveat": "",
+ "level": "urgent",
+ "message": "Security fixes waiting: nss 3.132 (1 CVE, high). Mesa 26.2.5 fixes RADV hangs.",
+ "packages": [
+  "mesa",
+  "nss",
+  "webkit2gtk-4.1"
+ ],
+ "proposed": "recommended",
+ "security": [
+  {
+   "basis": "NVD 8.1",
+   "cve": "CVE-2026-11111",
+   "exploited": false,
+   "level": "urgent",
+   "package": "nss",
+   "severity": "high",
+   "source": "https://example.org/advisory"
+  },
+  {
+   "basis": "not in NVD (capped at medium)",
+   "cve": "CVE-2026-22222",
+   "exploited": false,
+   "level": "important",
+   "package": "webkit2gtk-4.1",
+   "severity": "medium",
+   "source": "https://example.org/advisory"
+  }
+ ],
+ "why": [
+  "The security fixes raise it to urgent."
+ ]
+}

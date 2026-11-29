@@ -1,0 +1,12 @@
+{
+ "caveat": "Do a full update (cachy-update), not single packages.",
+ "key": "backlog:2026-11-17:recommended:1:partial",
+ "keys": [
+  "backlog:2026-11-17:recommended:1:partial"
+ ],
+ "kind": "backlog",
+ "level": "recommended",
+ "msg": "12 days since your last full update, 281 updates waiting; npm, semver went in without the rest (a partial upgrade).",
+ "pkgs": {},
+ "since": 1794928089
+}

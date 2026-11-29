@@ -265,7 +265,8 @@ class UpdateCheck(Golden):
     def test_must_check(self):
         must = api.must_check(self.UPS, self.HOLDS)
         self.assertEqual([name for name, _ in must],
-                         ["linux-firmware", "linux-cachyos-lts", "linux-cachyos", "mesa", "nss", "spotifast-bin"])
+                         ["linux-firmware", "linux-cachyos-lts", "linux-cachyos", "mesa", "nss", "webkit2gtk-4.1",
+                          "spotifast-bin"])
         self.golden("update-must-check", must)
         # a rebuild is never a must-check item, and a held package at its skipped version isn't either
         self.assertEqual(api.must_check({"kwin": self.UPS["kwin"], "spotifast-bin": ("0.13.3-1", "0.14.1-1", "aur")},
@@ -279,13 +280,14 @@ class UpdateCheck(Golden):
                   {"name": "AVG-3", "packages": ["mesa"], "status": "Not affected", "fixed": "3:26.2.5-1",
                    "severity": "Low", "type": "x", "issues": []}]
         hits = api.advisories(groups, self.UPS)
-        self.assertEqual(len(hits), 1)
-        self.assertTrue(hits[0].startswith("- linux-cachyos: AVG-1"), hits[0])  # Arch's linux covers CachyOS's
+        self.assertEqual([(h["package"], h["group"], h["severity"]) for h in hits],
+                         [("linux-cachyos", "AVG-1", "High")])                    # Arch's linux covers CachyOS's
+        self.assertTrue(api.update_check.advisory_line(hits[0]).startswith("- linux-cachyos: AVG-1"))
 
     def test_prompt(self):
         news = "- Arch, Sun, 19 Oct 2026: News (https://archlinux.org/news/x/)"
         full, must = api.update_prompt(self.UPS, sorted(self.UPS), self.HOLDS, "none", news, "2026-10-25")
-        self.assertEqual(len(must), 6)
+        self.assertEqual(len(must), 7)
         daily, must = api.update_prompt(self.UPS, ["mesa", "lib32-mesa", "kwin"], self.HOLDS, "none", news, "2026-10-25")
         self.assertEqual([name for name, _ in must], ["mesa"])
         self.golden("update-prompt", {"full": full.splitlines(), "daily": daily.splitlines()})
@@ -308,6 +310,98 @@ class UpdateCheck(Golden):
         self.assertTrue(next(iter(api.notice_keys("m", {}))).startswith("msg:"))
         self.assertEqual(api.notified({"notified": ["kwin=6.8.1-1.1", "nss=3.132", "msg:ab12"]}),
                          {"kwin=6.8.1", "nss=3.132", "msg:ab12"})
+        uc = api.update_check
+        self.assertEqual(uc.told_levels({"notified": ["kwin=6.8.1-1.1", "nss=3.132@urgent", "nss=3.132@recommended"]}),
+                         {"kwin=6.8.1": "important", "nss=3.132": "urgent"})      # entries from before levels: important
+
+    LOG = """[2026-11-04T20:09:20+0000] [PACMAN] Running 'pacman -Syu'
+[2026-11-04T20:09:21+0000] [PACMAN] synchronizing package lists
+[2026-11-04T20:09:22+0000] [PACMAN] starting full system upgrade
+[2026-11-04T20:09:39+0000] [ALPM] upgraded linux-cachyos (7.3.0-4 -> 7.3.1-1)
+[2026-11-05T10:00:00+0000] [PACMAN] Running 'pacman -U /tmp/x.pkg.tar.zst'
+[2026-11-05T10:00:01+0000] [ALPM] upgraded darkly (0.5.40-1 -> 0.5.44-1)
+[2026-11-17T15:08:08+0000] [PACMAN] synchronizing package lists
+[2026-11-17T15:08:09+0000] [PACMAN] starting full system upgrade
+[2026-11-17T15:09:33+0000] [ALPM] upgraded linux-cachyos (7.3.1-1 -> 7.3.4-1)
+[2026-11-29T17:53:26+0000] [PACMAN] Running 'pacman -Syu npm'
+[2026-11-29T17:53:27+0000] [PACMAN] synchronizing package lists
+[2026-11-29T17:53:28+0000] [PACMAN] starting full system upgrade
+[2026-11-29T18:01:00+0000] [PACMAN] Running 'pacman -S npm'
+[2026-11-29T18:01:05+0000] [ALPM] installed semver (7.8.6-1)
+[2026-11-29T18:01:06+0000] [ALPM] installed npm (12.2.3-1)
+"""
+    CFG = {"backlog_days": 10, "stale_days": 30, "backlog_count": 200}
+
+    def test_backlog(self):
+        uc = api.update_check
+        last, partial = uc.history(self.LOG)
+        self.assertEqual(last, uc._when("2026-11-17T15:08:09+0000"))            # a failed -Syu upgraded nothing
+        self.assertEqual(partial, ["semver", "npm"])                             # an AUR -U before is no partial upgrade
+        self.assertEqual(uc.history(self.LOG.rsplit("[2026-11-29T18:01:00", 1)[0])[1], [])
+        day = 86400
+        self.assertIsNone(uc.backlog_reason(last, [], 40, last + 5 * day, self.CFG))
+        self.assertIsNone(uc.backlog_reason(last, partial, 0, last + 5 * day, self.CFG))
+        levels = [uc.backlog_reason(last, p, n, last + d * day, self.CFG)["level"]
+                  for p, n, d in (([], 40, 12), ([], 250, 2), (partial, 40, 2), ([], 40, 31))]
+        self.assertEqual(levels, ["recommended", "recommended", "recommended", "important"])
+        r = uc.backlog_reason(last, partial, 281, last + 12 * day, self.CFG)
+        self.assertNotEqual(r["key"], uc.backlog_reason(last, partial, 281, last + 14 * day, self.CFG)["key"])  # weekly
+        self.assertFalse(uc.settled(r, last))
+        self.assertTrue(uc.settled(r, last + 13 * day))                          # a full update ran
+        self.golden("update-backlog", r)
+
+    def test_grade(self):
+        uc = api.update_check
+        ups = {n: self.UPS[n] for n in ("nss", "mesa", "webkit2gtk-4.1")}
+        sec = lambda cve, pkg, sev, **kw: dict({"cve": cve, "package": pkg, "severity": sev, "exploited": False,
+                                                "source": "https://example.org/advisory"}, **kw)
+        v = {"level": "recommended", "message": "Mesa 26.2.5 fixes RADV hangs.", "packages": ["mesa"], "caveat": "",
+             "security": [sec("CVE-2026-11111", "nss", "medium"),               # NVD says high: NVD wins
+                          sec("cve-2026-22222", "webkit2gtk-4.1", "critical"),  # NVD doesn't know it: capped
+                          sec("CVE-2026-1", "nss", "high"),                      # not a CVE id
+                          sec("CVE-2026-33333", "firefox", "high"),              # not a waiting update
+                          sec("CVE-2026-44444", "nss", "high", source="")]}     # no source
+        nvd = {"CVE-2026-11111": {"found": True, "score": 8.1, "severity": "high", "kev": False},
+               "CVE-2026-22222": {"found": False}}
+        self.assertEqual([s["cve"] for s in uc.claimed_cves(v, ups)], ["CVE-2026-11111", "CVE-2026-22222"])
+        g = uc.grade(v, ups, [], nvd)
+        self.assertEqual((g["level"], [s["level"] for s in g["security"]]), ("urgent", ["urgent", "important"]))
+        self.assertEqual(g["packages"], ["mesa", "nss", "webkit2gtk-4.1"])
+        self.golden("update-grade", g)
+        # urgent needs a security fix; an exploited hole is urgent whatever its score; the tracker sets a floor
+        self.assertEqual(uc.grade({"level": "urgent", "message": "x", "packages": []}, ups, [], {})["level"], "important")
+        kev = {"CVE-2026-55555": {"found": True, "score": 4.3, "severity": "medium", "kev": True}}
+        self.assertEqual(uc.grade({"level": "none", "security": [sec("CVE-2026-55555", "nss", "medium")]},
+                                  ups, [], kev)["level"], "urgent")
+        hit = [{"package": "nss", "severity": "Medium", "group": "AVG-9", "type": "x", "fixed": "3.132-1",
+                "upstream": "nss", "issues": []}]
+        g = uc.grade({"level": "none", "message": "", "packages": []}, ups, hit, {})
+        self.assertEqual((g["level"], g["packages"]), ("important", ["nss"]))
+        self.assertTrue(g["message"].startswith("Security fixes waiting (Arch security tracker): nss"))
+        self.assertEqual(uc.grade({"level": "none", "message": "", "packages": []}, ups, [], {})["message"], "")
+
+    def test_notice_merge(self):
+        uc = api.update_check
+        legacy = {"id": 1, "title": "Important Cachy update!", "msg": "NSS 3.132 fixes holes.", "caveat": "",
+                  "pkgs": {"nss": "3.132-1.1"}, "since": 1, "ack": 5}
+        state = {"notified": ["nss=3.132"]}
+        ups = self.UPS
+        same = uc.verdict_reason({"level": "important", "message": "NSS again.", "packages": ["nss"]}, ups, 100)
+        reasons, fresh = uc.merge(legacy, [same], state)
+        self.assertEqual((len(reasons), fresh), (1, []))                         # already told at that level
+        up = uc.verdict_reason({"level": "urgent", "message": "NSS: exploited.", "packages": ["nss", "mesa"]}, ups, 100)
+        back = uc.backlog_reason(uc._when("2026-11-17T15:08:09+0000"), [], 281,
+                                 uc._when("2026-11-29T20:00:00+0000"), self.CFG)
+        reasons, fresh = uc.merge(legacy, [up, back], state)
+        self.assertEqual([r["kind"] for r in fresh], ["verdict", "backlog"])
+        self.assertEqual(len(reasons), 2)                                        # the old NSS reason is covered
+        n = uc.build_notice(reasons, legacy, True, 200)
+        self.assertEqual((n["level"], n["title"], n["ack"], n["msg"]), ("urgent", "URGENT Cachy update!", 0, "NSS: exploited."))
+        self.assertEqual(len(n["more"]), 1)
+        state["notified"] += [f"{k}@{r['level']}" for r in fresh for k in r["keys"]]
+        self.assertEqual(uc.merge(n, [up, back], state)[1], [])                  # the next check repeats nothing
+        self.assertEqual(uc.build_notice(reasons, n, False, 300)["ack"], n["ack"])
+        self.assertIsNone(uc.build_notice([], n, False, 300))
 
 
 

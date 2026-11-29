@@ -191,7 +191,7 @@ DeskWindow {
             }
         }
 
-        // the speech bubble Clawd holds up when the update check found an important update, on the
+        // the speech bubble Clawd holds up when the update check flagged an update, on the
         // clock's open side; a click puts it away (installing the update clears it too)
         Item {
             id: bubble
@@ -226,8 +226,11 @@ DeskWindow {
                 Text {
                     id: icon
                     anchors.verticalCenter: parent.verticalCenter
-                    text: "upgrade"
-                    color: cw.dark ? C.mix(cw.d.pal.primary, "#ffffff", 0.1) : C.mix(cw.d.pal.primary, "#000000", 0.25)
+                    // the level: the accent when recommended, orange when important, red with a shield when urgent
+                    readonly property color base: cw.d.updateLevel === "urgent" ? cw.d.pal.red
+                                                : cw.d.updateLevel === "important" ? cw.d.pal.orange : cw.d.pal.primary
+                    text: cw.d.updateLevel === "urgent" ? "gpp_maybe" : "upgrade"
+                    color: cw.dark ? C.mix(base, "#ffffff", 0.1) : C.mix(base, "#000000", 0.25)
                     font.family: Tokens.font.icons
                     font.pixelSize: Math.round(cw.statusSize * 1.35)
                 }

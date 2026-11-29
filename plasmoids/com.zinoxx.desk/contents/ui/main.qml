@@ -99,6 +99,7 @@ PlasmoidItem {
     readonly property bool updating: cachy.asking
     readonly property string updateTitle: updating ? String(cachy.ask.title ?? "Important Cachy update!") : ""
     readonly property string updateMsg: cachy.msg
+    readonly property string updateLevel: updating ? String(cachy.ask.level ?? "important") : ""
     function updateDone() { cachy.done() }
     // a double click on Clawd: Claude Code in a new terminal (KIO starts it in its own scope)
     function summonClaude() { sh.connectSource("kstart --application net.local.claude #claude") }
