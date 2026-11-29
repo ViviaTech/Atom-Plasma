@@ -153,9 +153,6 @@ PlasmoidItem {
             }
         }
     }
-    // the wheel over the emblem: this screen's next / previous wallpaper
-    function stepWallpaper(d) { run('python3 "$HOME/.config/plasma-rice/rice.py" ' + (d > 0 ? "next" : "prev") + " --screen '" + Screen.name + "'") }
-
     // the launcher's own size (settings launcher.size, the Theme page's "Launcher size"), read live
     readonly property real homeSize: Prefs.launcherSize
 
@@ -411,11 +408,6 @@ PlasmoidItem {
         Layout.minimumWidth: Math.round(emblem.implicitWidth * 1.8 * root.s)
         Layout.preferredWidth: Layout.minimumWidth
         Layout.fillHeight: true
-        property real acc: 0
-        onWheel: wheel => {
-            acc += wheel.angleDelta.y
-            if (Math.abs(acc) >= 120) { root.stepWallpaper(acc < 0 ? 1 : -1); acc = 0 }
-        }
         Emblem {
             id: emblem
             anchors.centerIn: parent
