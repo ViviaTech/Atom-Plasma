@@ -353,6 +353,10 @@ PlasmoidItem {
     readonly property real roofClawdW: 22 * roofPx
     readonly property real roofClawdH: 10 * roofPx
     property real islandH: 0                // the island's height (it stands on the screen's bottom edge)
+    // ...as it is right now: the docked look drops the bar's top padding (BAR_PAD_DOCKED), so the island's
+    // top moves by a few px as the looks morph. Clawd stands on this one (islandH sizes his window, measured
+    // once things settle); on the measured one he floated above a free bar after landing on a docked one
+    readonly property real islandLiveH: fit.panelLayout && fit.panelLayout.height > 0 ? fit.panelLayout.height : islandH
     property real islandR: 0                // its right edge, screen-local x (it stays put: the stretch is on its left)
     property real islandW: 0                // its width with Clawd's seat open
     property real seatW: 0
@@ -387,6 +391,7 @@ PlasmoidItem {
     Connections { target: root.container; function onXChanged() { remeasure.restart() } function onWidthChanged() { remeasure.restart() } }
     Connections { target: root.Window.window; function onXChanged() { remeasure.restart() } function onWidthChanged() { remeasure.restart() } }
     Connections { target: root.compactRepresentationItem; function onWidthChanged() { remeasure.restart() } }
+    Connections { target: fit.panelLayout; function onHeightChanged() { remeasure.restart() } }
     Connections { target: Shell; function onBarChanged() { remeasure.restart() } }
     onMyScreenChanged: remeasure.restart()
 

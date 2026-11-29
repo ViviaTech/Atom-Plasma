@@ -57,7 +57,12 @@ PlasmoidItem {
         }
         return null
     }
-    readonly property bool docked: !!(panelElement && panelElement.touchingWindow)
+    // docked = the look Colorizer has applied (its preset auto-loading: a window touching the bar OR one
+    // maximized on its screen). Plasma's touchingWindow alone misses the maximized case on this
+    // non-floating bar: the liquid glass stayed up over the docked floor (2026-11-29)
+    readonly property bool docked: colorizer && colorizer.lastPreset !== undefined
+        ? /-docked\/?$/.test(String(colorizer.lastPreset))
+        : !!(panelElement && panelElement.touchingWindow)
     RicePalette { id: barPal; output: root.myScreen ? root.myScreen.name : "" }
 
     // Mount Atom LiquidBar behind panelLayout ONLY for GPU shader bar styles (liquid, aurora)
