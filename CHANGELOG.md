@@ -21,6 +21,9 @@
 - The notice keeps every open finding, the highest one first, and a finding raised to a higher level shows
   again. The bar's card and the desk bubble are coloured by level.
 
+**Fixes**
+- The tiling button on the status island works again (a click did nothing since 1.1.2; Meta+Alt+T still worked).
+
 ## 1.1.3 (2026-11-29)
 
 **Launcher**

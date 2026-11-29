@@ -34,6 +34,9 @@ QtObject {
     }
     function disconnectSource(source) {}
 
+    // a word for the shell, quoted
+    function q(s) { return ShellHost.q(s) }
+
     function exec(tag, argv) {
         ShellHost.exec(tag, argv, shell)
     }
