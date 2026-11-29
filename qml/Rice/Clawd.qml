@@ -54,7 +54,12 @@ Item {
                                     // running | fixed | done | found | stuck | chat | idle
                                     // ("" without hook data: then `working` means typing)
     property bool music: false      // something is playing: off duty, its headphones are on
-    property bool notice: false     // an important update waits (update-check.py): a small badge
+    property bool notice: false     // an update waits (update-check.py): a small badge
+    property string noticeLevel: "" // that update's level (recommended | important | urgent): the badge's colour, and
+                                    // how much it points it out (important: now and then; urgent: a jolt, then often).
+                                    // Also where there's no badge (the desk's bubble): "" with `notice` = important
+    property int noticeSide: -1     // where the notice is: -1 the badge on its left, 1 something on its right
+    signal noticeTapped()           // it pointed at or tapped the notice (an act's `tap` frame): the desk's bubble answers
     property bool celebrate: false  // a usage window just reset
     property bool warm: false       // using the session faster than its even pace (a blush)
     property string daypart: "day"  // morning | day | evening | night
@@ -73,6 +78,8 @@ Item {
     property bool hovered: false    // the pointer is over the widget around it (the eyes follow `look`)
 
     readonly property bool live: visible && animate
+    readonly property string nlevel: noticeLevel !== "" ? noticeLevel : notice ? "important" : ""
+    readonly property bool pointsOut: nlevel === "important" || nlevel === "urgent"
     readonly property bool looping: live && continuous
 
     // the scale it's really drawn at: its window's. (Screen.devicePixelRatio is the output's whole-number
@@ -165,7 +172,10 @@ Item {
     onWeekendChanged: syncHobby(Date.now())
     onPinnedChanged: syncHobby(Date.now())
     onLiveChanged: if (live) { syncHobby(Date.now()); redraw.restart() }
-    Component.onCompleted: { syncHobby(Date.now()); heldWas = held; heldSince = Date.now(); ready = true; redraw.restart() }
+    Component.onCompleted: {
+        syncHobby(Date.now()); heldWas = held; heldSince = Date.now(); nlevelWas = nlevel; bornAt = Date.now()
+        ready = true; redraw.restart()
+    }
 
     // ---------- its colours ----------
     readonly property color base: col("claude", "#d97757")
@@ -185,7 +195,8 @@ Item {
         green: String(col("green", "#9ece6a")), magenta: String(col("magenta", "#ca95ec")), blue: String(col("blue", "#8e9cf6")),
         blue_dim: String(col("blue_dim", "#6d78c6")), yellow_bright: String(col("yellow_bright", "#f2c285")),
         cans_cup: String(Qt.darker(col("tertiary", "#bb9af7"), 1.6)), leaf_dark: String(Qt.darker(col("green", "#9ece6a"), 1.25)),
-        alert_hi: String(Qt.lighter(col("red", "#f7768e"), 1.18)), notice_hi: String(Qt.lighter(col("green", "#9ece6a"), 1.18))
+        alert_hi: String(Qt.lighter(col("red", "#f7768e"), 1.18)), notice_hi: String(Qt.lighter(col("green", "#9ece6a"), 1.18)),
+        orange: String(col("orange", "#ff9e64")), orange_hi: String(Qt.lighter(col("orange", "#ff9e64"), 1.15))
     })
     onInksChanged: canvas.requestPaint()
 
@@ -233,6 +244,7 @@ Item {
     property int zz: 0                  // Zzz
     property int typed: 0               // keystrokes (the screen's light flickers)
     property int bounce: 0              // "!" badge (1 = up)
+    property int ping: 0                // the update badge's ping (Clawd's beat): 1 up a cell (+ a ring, urgent), 2 the ring further out
     property bool lowOn: true           // the low battery blinks
     property int wx: 0                  // the weather moves whenever Clawd does
     property real bob: 0                // popup only: the idle bob, in cells (whole device px)
@@ -244,6 +256,7 @@ Item {
         fx: fx, f: f, hf: hf, held: held, rest: restProp, hat: hat, shades: shades, star: star, cans: cans,
         eyeL: eyeL, eyeR: eyeR, armL: armL, armR: armR, mouth: mouth, blush: blush, gaze: gaze,
         sitting: sitting, tired: tired, weather: weather, celebrate: celebrate, alert: alert, notice: notice,
+        nlevel: nlevel, nup: fx.nup ?? (ping === 1 ? 1 : 0), nring: fx.nring ?? ping,
         tw: twinkle, zz: zz, typed: typed, bounce: bounce, lowOn: lowOn, sand: sand, prog: prog, wx: wx, bob: bob, slot: slotNo
     })
     onSceneChanged: redraw.restart()
@@ -320,6 +333,7 @@ Item {
         if (fr.tw) twinkle++
         if (fr.adv) prog += fr.adv
         if (fr.set !== undefined) prog = fr.set
+        if (fr.tap) noticeTapped()
         wx++
         fx = fr
         player.interval = fr.d || 120
@@ -414,6 +428,19 @@ Item {
         const enter = ({ done: "done", fixed: "fixed", found: "eureka", stuck: "oops", attention: "hail", chat: "hello" })[doing]
         if (enter) play(enter, 2, Math.floor(Date.now() / 1000), true)
     }
+    // an update that matters more than the last one shown: it notices (important) or jumps (urgent) and
+    // points it out. Not in the first seconds of a view (the notice file read at start isn't news: the
+    // reminders below take it from there)
+    property string nlevelWas: ""
+    property real bornAt: 0
+    onNlevelChanged: {
+        const was = nlevelWas, rank = l => ["recommended", "important", "urgent"].indexOf(l)
+        nlevelWas = nlevel
+        if (!ready || !live || alert || sitting || Date.now() - bornAt < 5000 || rank(nlevel) <= rank(was)) return
+        const enter = ({ important: "heads", urgent: "alarm" })[nlevel]
+        if (enter) play(enter, 2, Math.floor(Date.now() / 1000), false, { side: noticeSide })
+    }
+
     // one thing put away and the next brought out, in a little puff: only when it had the last one for
     // a while (while Claude Code works, its tools change by the second)
     property bool ready: false
@@ -519,6 +546,30 @@ Item {
         onBeat: tick => root.bounce = tick % 4 === 0 ? 1 : 0
     }
     onAlertChanged: if (!alert) bounce = 0
+
+    // an update that matters: the badge pings (stepped, so the bar redraws only a few times a minute).
+    // Urgent: up a cell with a ring, the ring further out, then still, every 4 s. Important: its arrow
+    // climbs a cell for a second, every 6 s
+    Beat {
+        period: 500
+        armed: root.live && root.notice && root.pointsOut && !root.alert
+        onBeat: tick => {
+            const p = root.nlevel === "urgent" ? [1, 2, 0, 0, 0, 0, 0, 0][tick % 8] : tick % 12 < 2 ? 1 : 0
+            if (p !== root.ping) root.ping = p
+        }
+        onArmedChanged: if (!armed) root.ping = 0
+    }
+    // ...and Clawd points it out between its other bursts: urgent about every 40 s (taps it and looks at
+    // you), important about every two minutes (a glance at it)
+    Beat {
+        period: 20000
+        armed: root.live && root.pointsOut && !root.alert && !root.sitting
+        onBeat: tick => {
+            const urgent = root.nlevel === "urgent"
+            if (Acts.chance(tick, 61) >= (urgent ? 0.5 : 0.17)) return
+            root.play(urgent ? "nudge" : "peer", 0, tick, false, { side: root.noticeSide })
+        }
+    }
 
     // popup only: stars and steam twinkle, and a soft idle bob read off the clock. The bob moves in
     // whole device pixels, so it repaints a few times a second instead of once per screen refresh

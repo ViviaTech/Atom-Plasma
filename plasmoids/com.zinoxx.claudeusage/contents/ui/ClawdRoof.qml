@@ -104,6 +104,7 @@ Window {
             sand: w.sand
             alert: w.asking
             notice: w.updating
+            noticeLevel: w.updateLevel
             music: w.musicOn
             weather: w.sky
             pal: w.palValues

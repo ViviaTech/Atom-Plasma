@@ -20,6 +20,11 @@
   compression and archive tools, interpreters, network services, and browser engines.
 - The notice keeps every open finding, the highest one first, and a finding raised to a higher level shows
   again. The bar's card and the desk bubble are coloured by level.
+- Clawd points the update out, more the more it matters. Its badge takes the level's colour (green, orange,
+  red with a shield). Important: when it comes, Clawd notices and points at it; now and then the badge's arrow
+  climbs and Clawd glances at it. URGENT: Clawd jumps with a "!", then taps the badge twice and looks at you;
+  the badge pings (a hop and a ring going out) every few seconds, and Clawd taps it again about every 40 s. On
+  the desktop it taps the bubble beside it, which swells a little (and sends out a red ring when urgent).
 
 **Fixes**
 - The tiling button on the status island works again (a click did nothing since 1.1.2; Meta+Alt+T still worked).

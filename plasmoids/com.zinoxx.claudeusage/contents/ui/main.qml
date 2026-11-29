@@ -66,6 +66,7 @@ PlasmoidItem {
     }
     readonly property bool updating: cachy.asking
     readonly property var updateInfo: cachy.ask         // (not `update`: that's Item.update())
+    readonly property string updateLevel: updating ? String(updateInfo?.level ?? "important") : ""
     function updateDone() { cachy.done() }
     // something playing: off duty, Clawd puts its headphones on
     NowPlaying { id: nowPlaying; ticking: false }
@@ -276,6 +277,7 @@ PlasmoidItem {
                     sand: root.sand
                     alert: root.asking
                     notice: root.updating
+                    noticeLevel: root.updateLevel
                     music: root.musicOn
                     weather: root.sky
                     pal: root.palValues
@@ -647,6 +649,7 @@ PlasmoidItem {
                                 sand: root.sand
                                 alert: root.asking
                                 notice: root.updating
+                                noticeLevel: root.updateLevel
                                 music: root.musicOn
                                 weather: root.sky
                                 pal: root.palValues

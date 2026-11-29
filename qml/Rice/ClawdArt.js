@@ -136,6 +136,7 @@ const S = {
     battery: sprite([".n.", "fff", "f.f", "fcf", "fff"]),
     batteryOut: sprite([".n.", "fff", "f.f", "f.f", "fff"]),
     arrow: sprite(["..x..", ".xxx.", "xxxxx", ".xxx.", ".xxx."]),
+    shield: sprite(["xxxxx", "xx.xx", "xx.xx", ".xxx.", "..x.."]),     // (a crest, split down the middle)
     // new this round
     yarn: sprite([".yy.", "yhyy", "yyyy", ".yy."]),
     fish: sprite(["x.xx.", "xxxex", "x.xx."]),
@@ -1074,10 +1075,24 @@ function compose(scene) {
         o.r(15, -5 + y, 6, 8, "red"); o.r(14, -4 + y, 8, 6, "red"); o.r(15, -5 + y, 6, 1, "alert_hi")
         o.r(17, -4 + y, 2, 4, "cream"); o.r(17, 1 + y, 2, 1, "cream")
     } else if (s.notice) {
-        // an important update waits: a green badge with an arrow up, on the left, still (it isn't urgent)
-        o.r(-2.5, -4.4, 5, 7, "#000000", 0.3); o.r(-3.5, -3.4, 7, 5, "#000000", 0.3)
-        o.r(-3, -5, 5, 7, "green"); o.r(-4, -4, 7, 5, "green"); o.r(-3, -5, 5, 1, "notice_hi")
-        o.pic(S.arrow, -3, -4, I_X_INK)
+        // an update waits (update-check.py), in its level's colour: green recommended (still), orange
+        // important (now and then its arrow climbs a cell), red urgent (a shield, and it pings: a cell up
+        // and a ring going out). `nup` / `nring` come from Clawd's ping beat or from an act's frame
+        const lv = s.nlevel, urgent = lv === "urgent"
+        const c = urgent ? "red" : lv === "important" ? "orange" : "green"
+        const hi = urgent ? "alert_hi" : lv === "important" ? "orange_hi" : "notice_hi"
+        const up = s.nup ? 1 : 0, y = urgent ? -up : 0
+        if (urgent && s.nring) {        // 1: a ring right round it, 2: a fainter one further out
+            const g = s.nring === 1 ? 1 : 2, a = s.nring === 1 ? 0.55 : 0.22
+            const x0 = -4 - g, y0 = -5 - g + y, w = 7 + 2 * g, h = 7 + 2 * g
+            o.r(x0 + 2, y0, w - 4, 1, hi, a); o.r(x0 + 2, y0 + h - 1, w - 4, 1, hi, a)
+            o.r(x0, y0 + 2, 1, h - 4, hi, a); o.r(x0 + w - 1, y0 + 2, 1, h - 4, hi, a)
+            o.p(x0 + 1, y0 + 1, hi, a); o.p(x0 + w - 2, y0 + 1, hi, a); o.p(x0 + 1, y0 + h - 2, hi, a); o.p(x0 + w - 2, y0 + h - 2, hi, a)
+        }
+        o.r(-2.5, -4.4 + y, 5, 7, "#000000", 0.3); o.r(-3.5, -3.4 + y, 7, 5, "#000000", 0.3)
+        o.r(-3, -5 + y, 5, 7, c); o.r(-4, -4 + y, 7, 5, c); o.r(-3, -5 + y, 5, 1, hi)
+        if (urgent) o.pic(S.shield, -3, -4 + y, I_X_CREAM)
+        else o.pic(S.arrow, -3, -4 - (lv === "important" ? up : 0), I_X_INK)
     }
     return o.l
 }

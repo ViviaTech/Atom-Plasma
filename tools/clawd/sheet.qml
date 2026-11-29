@@ -30,6 +30,8 @@ Window {
         delegate: ["juggling"], sweep: ["sweeping"], ask: ["waiting"], hail: ["attention"], wait: ["running"], done: ["done"],
         proud: ["done"], fixed: ["fixed"], tighten: ["fixed"], eureka: ["found"], glow: ["found"], oops: ["stuck"], shrug: ["stuck"],
         hello: ["chat"] })
+    // the update acts point at the badge, so it's there
+    readonly property var noticeOf: ({ heads: "important", peer: "important", alarm: "urgent", nudge: "urgent" })
     function hobbyOf(act) { for (const h of Acts.hobbies()) if (Acts.hobby(h).act === act) return h; return "" }
 
     property var rows: []
@@ -41,7 +43,10 @@ Window {
                 ["attention", { activity: "attention" }], ["waiting", { activity: "waiting" }], ["running", { activity: "running" }], ["done", { activity: "done" }],
                 ["fixed", { activity: "fixed" }], ["found", { activity: "found" }], ["stuck", { activity: "stuck" }], ["tired 55", { usage: 55, activity: "typing" }],
                 ["tired 80", { usage: 80, activity: "typing" }], ["tired 95", { usage: 95, activity: "idle" }], ["limited", { mood: "limited", usage: 100, sand: 0.5 }],
-                ["celebrate", { celebrate: true }], ["alert", { alert: true }], ["notice", { notice: true }], ["night", { daypart: "night" }],
+                ["celebrate", { celebrate: true }], ["alert", { alert: true }], ["notice", { notice: true, noticeLevel: "recommended" }],
+                ["important", { notice: true, noticeLevel: "important" }], ["important, climbing", { notice: true, noticeLevel: "important", ping: 1 }],
+                ["urgent", { notice: true, noticeLevel: "urgent" }], ["urgent, ping", { notice: true, noticeLevel: "urgent", ping: 1 }],
+                ["urgent, ring out", { notice: true, noticeLevel: "urgent", ping: 2 }], ["night", { daypart: "night" }],
                 ["xmas + snow", { season: "xmas", weather: "snow" }], ["halloween", { season: "halloween" }], ["rain", { weather: "rain", hobby: "umbrella" }],
                 ["weekend", { weekend: true }], ["music", { music: true, hobby: "music" }], ["music + book", { music: true, hobby: "book" }],
                 ["morning", { daypart: "morning" }], ["evening", { daypart: "evening" }], ["warm", { warm: true, activity: "typing" }],
@@ -81,6 +86,7 @@ Window {
                     if (f.set !== undefined) p = f.set
                     const props = { hobby: hobby, prog: p, beatK: s, fx: f, mine: !!(hobby || work), playing: name, wx: i }
                     if (work) props.activity = work[0]
+                    if (noticeOf[name]) { props.notice = true; props.noticeLevel = noticeOf[name] }
                     if (!hobby && !work) props.activity = "chat"       // (nothing in its hands)
                     return { t: i + "  " + f.d + "ms", p: props }
                 })

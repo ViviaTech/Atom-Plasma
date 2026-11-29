@@ -301,6 +301,41 @@ ACTS.popper = t => join([{ d: 200, armR: 1, prop: "popper" }, { d: 240, armR: 2,
                          { d: 80, sh: "c", armR: 2, prop: "popper", prop2: "bang", eyes: "wide" }],
                         seq(8, 110, i => ({ armR: 2, prop: "popper", prop2: "burst", hue: t, f: i + 1, eyes: i < 2 ? "wide" : "joy" })), [{ d: 200, eyes: "joy" }])
 
+// ---- an update waits (update-check.py): it points it out, more the more it matters ----
+// env.side: where the notice is (-1 the bar's badge on its left, 1 the desk's bubble on its right).
+// A frame's `nup` / `nring` move the badge itself (urgent: up a cell, a ring round it), and `tap` tells
+// the desk's bubble to answer. With both hands full (env.hands) it points with a look and a lean only.
+function toward(env, arm, fr) {
+    const side = env.side > 0 ? 1 : -1, o = Object.assign({ glance: side }, fr)
+    if (arm !== undefined && !env.hands) o[side < 0 ? "armL" : "armR"] = arm
+    if (fr.lean) o.lean = side
+    return o
+}
+// important, as it comes: it notices, points at it (the arrow climbing), and nods to you
+ACTS.heads = (t, e) => [{ d: 160, eyes: "wide", glance: e.side > 0 ? 1 : -1 }, toward(e, 1, { d: 130, lean: 1 }),
+                        toward(e, 5, { d: 560, lean: 1, nup: 1, tap: 1 }), toward(e, 5, { d: 280, lean: 1, nup: 0 }),
+                        { d: 180, eyes: "joy", mouth: "smile" }, { d: 130, sh: "d", eyes: "joy" }, { d: 260, eyes: "joy" }]
+// important, now and then: a glance at it while the arrow climbs, and back
+ACTS.peer = (t, e) => [toward(e, undefined, { d: 420, nup: 1 }), toward(e, undefined, { d: 260, nup: 0 }), { d: 160, eyes: "blink" }]
+// urgent, as it comes: a start (a "!" and a jump, the badge ringing), then two taps on it, and a long
+// look at you: this one shouldn't wait
+ACTS.alarm = (t, e) => join(
+    [{ d: 110, sh: "c" }, { d: 100, sh: "s", dy: -2, eyes: "wide", mouth: "o", prop: "bang", nup: 1, nring: 1 },
+     { d: 150, dy: -3, legs: "tuck", eyes: "wide", mouth: "o", prop: "bang", armL: e.hands ? undefined : 5, armR: e.hands ? undefined : 5, nup: 1, nring: 2 },
+     { d: 100, sh: "s", dy: -1, eyes: "wide", prop: "bang", nup: 0, nring: 0 }, { d: 120, sh: "c", dust: 1, eyes: "wide" },
+     { d: 200, eyes: "wide", dust: 2 }],
+    tap2(e, 2),
+    [{ d: 620, eyes: "wide", mouth: "o", sh: "t" }, { d: 160, eyes: "blink" }, { d: 300, eyes: "wide" }])
+// urgent, about every 40 s: two taps on it and a look at you
+ACTS.nudge = (t, e) => join([toward(e, undefined, { d: 240, eyes: "wide" })], tap2(e, 6), [{ d: 520, eyes: "wide" }, { d: 140, eyes: "blink" }])
+// two taps on the badge: each one rings it
+function tap2(e, high) {
+    return [toward(e, 1, { d: 130, lean: 1 }),
+            toward(e, high, { d: 230, lean: 1, nup: 1, nring: 1, tap: 1 }), toward(e, 1, { d: 170, lean: 1, nup: 0, nring: 2 }),
+            toward(e, high, { d: 230, lean: 1, nup: 1, nring: 1, tap: 1 }), toward(e, 1, { d: 200, lean: 1, nup: 0, nring: 2 }),
+            { d: 120, nring: 0 }]
+}
+
 // ---- tired ----
 ACTS.yawn = [{ d: 220, eyes: "half", mouth: "o" }, { d: 200, sh: "t", eyes: "sleep", mouth: "O", armL: 6, armR: 6 },
              { d: 600, sh: "t", eyes: "sleep", mouth: "O", armL: 2, armR: 2 }, { d: 220, eyes: "sleep", mouth: "o", armL: 1, armR: 1 }, { d: 260, eyes: "half" }]

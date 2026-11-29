@@ -208,6 +208,37 @@ DeskWindow {
             Behavior on opacity { NumberAnimation { duration: Tokens.base; easing.type: Tokens.enter } }
             Behavior on scale { NumberAnimation { duration: Tokens.slow; easing.type: Easing.OutBack } }
 
+            // Clawd tapping it (its update acts, Clawd.noticeTapped): it swells a little and settles; urgent,
+            // a red ring goes out from it too
+            property real kick: 1
+            transform: Scale { origin.x: cw.right ? bubble.width : 0; origin.y: bubble.height / 2; xScale: bubble.kick; yScale: bubble.kick }
+            function tapped() {
+                if (!shown) return
+                knock.restart()
+                if (cw.d.updateLevel === "urgent") ripple.restart()
+            }
+            SequentialAnimation {
+                id: knock
+                NumberAnimation { target: bubble; property: "kick"; to: 1.06; duration: 140; easing.type: Easing.OutCubic }
+                NumberAnimation { target: bubble; property: "kick"; to: 1; duration: 360; easing.type: Easing.InOutSine }
+            }
+            Rectangle {
+                id: ring
+                anchors.centerIn: parent
+                width: parent.width; height: parent.height
+                radius: height / 2
+                color: "transparent"
+                border.width: Math.max(1, Math.round(cw.statusSize * 0.12))
+                border.color: cw.d.pal.red
+                opacity: 0
+                visible: opacity > 0
+                ParallelAnimation {
+                    id: ripple
+                    NumberAnimation { target: ring; property: "scale"; from: 1; to: 1.22; duration: 760; easing.type: Easing.OutCubic }
+                    NumberAnimation { target: ring; property: "opacity"; from: 0.7; to: 0; duration: 760; easing.type: Easing.InQuad }
+                }
+            }
+
             Rectangle {         // the tail, pointing at Clawd (the body covers its inner half)
                 width: Math.round(bubble.height * 0.42); height: width
                 rotation: 45
@@ -276,6 +307,10 @@ DeskWindow {
         music: cw.d.player.playing === true     // off duty, headphones on while something plays
         alert: cw.d.asking
         onAlertClicked: cw.d.askDone()
+        // (no badge here: the bubble beside it is the notice, so it points that way and taps it)
+        noticeLevel: cw.d.updateLevel
+        noticeSide: cw.right ? -1 : 1
+        onNoticeTapped: bubble.tapped()
         onSummoned: cw.d.summonClaude()
         interactive: true
         // (behind a fullscreen window nobody sees the desktop: it holds still)
