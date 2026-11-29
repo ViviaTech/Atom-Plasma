@@ -26,12 +26,14 @@
   the badge pings (a hop and a ring going out) every few seconds, and Clawd taps it again about every 40 s. On
   the desktop it taps the bubble beside it, which swells a little (and sends out a red ring when urgent).
 
+## 1.1.4 (2026-11-29)
+
 **Fixes**
+- The tiling button on the status island works again (a click did nothing since 1.1.2; Meta+Alt+T still worked).
 - With the Liquid or Aurora bar, a maximized window docked the bar but left the islands' glass up over the
   docked floor: the glass now follows the look the bar actually has (touching or maximized).
 - Clawd no longer floats a few pixels over the bar after jumping onto its roof while the bar was docked: he
   stands on the island's current top and moves with it as the bar's looks morph.
-- The tiling button on the status island works again (a click did nothing since 1.1.2; Meta+Alt+T still worked).
 
 ## 1.1.3 (2026-11-29)
 
