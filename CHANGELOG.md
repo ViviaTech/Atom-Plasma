@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 1.1.3 (2026-11-29)
+
 **Launcher**
 - Scrolling over the launcher pill on the bar no longer changes the wallpaper: stray scrolls added up and
   changed it seemingly at random. Wallpapers stay one step away in the launcher's Wallpapers page and Meta+Alt+N/B/R.
