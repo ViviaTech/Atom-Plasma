@@ -80,7 +80,7 @@ Window {
     // where Clawd rests on the roof (window coordinates): over the middle of the rings, its feet on the
     // island's top edge
     readonly property real restX: snap(w.roofCx - w.roofWinX - clawd.width / 2)
-    readonly property real restY: snap(height - w.islandH - clawd.height)
+    readonly property real restY: snap(height - w.islandLiveH - clawd.height)
 
     Item {
         anchors.fill: parent
