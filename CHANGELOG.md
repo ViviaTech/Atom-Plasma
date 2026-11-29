@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 1.1.4 (2026-11-29)
+
 **Fixes**
 - The tiling button on the status island works again (a click did nothing since 1.1.2; Meta+Alt+T still worked).
 - With the Liquid or Aurora bar, a maximized window docked the bar but left the islands' glass up over the
