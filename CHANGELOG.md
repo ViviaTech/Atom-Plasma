@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+**Fixes**
+- The tiling button on the status island works again (a click did nothing since 1.1.2; Meta+Alt+T still worked).
+- With the Liquid or Aurora bar, a maximized window docked the bar but left the islands' glass up over the
+  docked floor: the glass now follows the look the bar actually has (touching or maximized).
+- Clawd no longer floats a few pixels over the bar after jumping onto its roof while the bar was docked: he
+  stands on the island's current top and moves with it as the bar's looks morph.
+
 ## 1.1.3 (2026-11-29)
 
 **Launcher**
