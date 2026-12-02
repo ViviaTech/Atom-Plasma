@@ -2,6 +2,19 @@
 
 ## Unreleased
 
+**Fixes**
+- Theme → Desktop: screens with their own pinned taskbar size (`displays.<id>.size`) now show and edit that
+  size directly on the Taskbar size slider via a **This screen** toggle (turning it off returns the screen to
+  the global slider and Automatic sizing).
+- KRunner in Atom's launcher style (`Alt+Space`, `Alt+F2`, typing on the desktop) opens a standalone floating
+  glass finder over your open windows instead of popping up the full fullscreen launcher; open windows and the
+  taskbar stay visible, and clicking outside or pressing Esc closes it.
+- Atom's in-launcher search cursor (`|`) sits tightly against the typed query instead of drifting ~3 spaces to
+  the right, stays solid while typing, and clips long queries inside the pill.
+- Searched app icons in Atom's search ring and KRunner finder now render at full crisp size (disabling
+  `Kirigami.Icon` size-snapping and sizing the single search ring for its own reach with dock magnification,
+  also clearing the `Results` label overlap).
+
 ## 1.1.4 (2026-11-29)
 
 **Fixes**
