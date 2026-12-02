@@ -56,7 +56,9 @@ Item {
     AtomView {
         id: atom
         stage: page.stage
-        shells: page.results.length ? [{ name: "Results", items: page.results, radius: 300, size: 66, window: 16 }] : []
+        dock: true
+        reach: 430
+        shells: page.results.length ? [{ name: "Results", items: page.results, radius: 325, size: 78, window: 12 }] : []
         tint: page.tint
         onLaunched: it => page.open(it)
         onOptions: (it, dl) => { if (it && it.model && !it.web && dl) page.stage.launcher.menu.openFor(dl, it.model, it.row) }
@@ -84,7 +86,7 @@ Item {
     }
     onCaptionChanged: publish()
     onTintChanged: publish()
-    onResultsChanged: if (atom.ring) { atom.ring.current = 0; atom.ring.picked = -1; atom.mode = "slot" }   // the best match in the slot
+    onResultsChanged: if (atom.ring) { atom.ring.resetTurn(); atom.mode = "slot" }   // the best match in the slot
     function install() {
         if (!page.stage) return
         page.stage.pageApi = { act: i => i === 0 ? atom.launch() : atom.openOptions(), wheel: (dy, at) => atom.wheelAt(dy > 0 ? -1 : 1, at) }

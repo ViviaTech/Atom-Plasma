@@ -88,12 +88,14 @@ Window {
     function wide(w, wt) { return { "wdth": w, "wght": wt } }
     readonly property int openMs: Tokens.ms(520)
     readonly property int closeMs: Tokens.ms(240)
+    readonly property int finderOpenMs: Tokens.ms(220)
+    readonly property int finderCloseMs: Tokens.ms(160)
     readonly property int transferOpenMs: Tokens.ms(200)
     readonly property int transferCloseMs: Tokens.ms(180)
     property bool carried: false
     property bool transferring: false
-    readonly property int openDur: carried ? transferOpenMs : openMs
-    readonly property int closeDur: transferring ? transferCloseMs : closeMs
+    readonly property int openDur: finder ? finderOpenMs : carried ? transferOpenMs : openMs
+    readonly property int closeDur: finder ? finderCloseMs : transferring ? transferCloseMs : closeMs
 
     // ------------------------------------------------------------------ open / close (as the simplified stage)
     readonly property bool wanted: Shell.screen === screenName
@@ -157,7 +159,7 @@ Window {
             phase = "opening"
             opened()
             if (launcher.clearDesk && !finder) Windows.clear(screenName)
-            if (!powerOver) { requestActivate(); keys.forceActiveFocus() }
+            if (!powerOver) { requestActivate(); if (finder && finderLoader.item) finderLoader.item.focusInput(); else keys.forceActiveFocus() }
             startOpen()
         }
     }
@@ -175,10 +177,11 @@ Window {
     }
     onPhaseChanged: {
         if (Shell.debug) console.warn("ATOM atom stage", screenName, "phase", phase, Date.now() % 100000)
-        if (Shell.debug && phase === "open") {      // where the top's buttons are (the nested tests click them: look-launcher.sh)
+        if (Shell.debug && phase === "open" && !finder) {      // where the top's buttons are (the nested tests click them: look-launcher.sh)
             const at = b => { const q = b.mapToItem(null, b.width / 2, b.height / 2); return Math.round(screenObj.virtualX + q.x) + " " + Math.round(screenObj.virtualY + topGap + q.y) }
             console.warn("ATOM home tabs at 0 0 search at", at(topBar.searchButton), "theme at", at(topBar.themeButton), "power at", at(topBar.powerButton))
         }
+        if (Shell.debug && phase === "open" && finder) console.warn("ATOM atom finder open")
         if (phase === "open") {
             perfReport("opening")
             if (!launcher.runnerModel) launcher.ensureRunner()
@@ -256,14 +259,20 @@ Window {
         const took = Date.now() - shownAt
         if (Shell.debug || perfOn || took >= 50) console.warn("ATOM atom stage first frame", screenName, took, "ms", coldOpen ? "(rested)" : "")
         if (launcher.clearDesk && !finder) Windows.clear(screenName)
-        if (!powerOver) { requestActivate(); keys.forceActiveFocus() }
+        if (!powerOver) { requestActivate(); if (finder && finderLoader.item) finderLoader.item.focusInput(); else keys.forceActiveFocus() }
         startOpen()
     }
     Connections {
         target: Shell
         enabled: stage.wanted && !stage.powerOver && stage.phase !== "closed"
         function onRefocus() {
-            Qt.callLater(() => { if (stage.wanted && !stage.powerOver && stage.phase !== "closed") { stage.requestActivate(); keys.forceActiveFocus() } })
+            Qt.callLater(() => {
+                if (stage.wanted && !stage.powerOver && stage.phase !== "closed") {
+                    stage.requestActivate()
+                    if (stage.finder && finderLoader.item) finderLoader.item.focusInput()
+                    else keys.forceActiveFocus()
+                }
+            })
         }
     }
 
@@ -277,6 +286,7 @@ Window {
     property real atomT: 0
     property real planeO: 0
     property real planeS: 1
+    property real finderO: 0
     property real openT: 0
     property real closeT: 0
     property var closeFrom: ({})
@@ -287,22 +297,24 @@ Window {
     onCloseTChanged: if (phase === "closing") applyClose(closeT)
     function startOpen() { applyOpen(0); openClock.restart() }
     function applyOpen(t) {
-        const D = openDur, home = 1          // (the finder too: the same scene, over the windows, which stay)
+        const D = openDur, home = finder ? 0 : 1
         bgO = home * M.track(t, 0, D * (carried ? 0.55 : 0.42), M.enter)
         pullT = home * M.track(t, 0, D * (carried ? 0.75 : 0.65), M.enter)
-        planeO = M.track(t, 0, D * (carried ? 0.55 : 0.45), M.enter)
+        planeO = home * M.track(t, 0, D * (carried ? 0.55 : 0.45), M.enter)
         planeS = 1
-        topO = M.track(t, D * (carried ? 0 : 0.05), D * (carried ? 0.6 : 0.45), M.enter)
-        capO = M.track(t, D * (carried ? 0.05 : 0.08), D * (carried ? 0.7 : 0.55), M.enter)
-        atomT = carried ? M.lerp(0.45, 1, M.track(t, 0, D, M.enter)) : M.track(t, 0, D, M.enter)
+        topO = home * M.track(t, D * (carried ? 0 : 0.05), D * (carried ? 0.6 : 0.45), M.enter)
+        capO = home * M.track(t, D * (carried ? 0.05 : 0.08), D * (carried ? 0.7 : 0.55), M.enter)
+        atomT = home * (carried ? M.lerp(0.45, 1, M.track(t, 0, D, M.enter)) : M.track(t, 0, D, M.enter))
+        finderO = finder ? M.track(t, 0, D * 0.75, M.enter) : 0
     }
-    function startClose() { closeFrom = { plane: planeO, bg: bgO, pull: pullT }; applyClose(0); closeClock.restart() }
+    function startClose() { closeFrom = { plane: planeO, bg: bgO, pull: pullT, finder: finderO }; applyClose(0); closeClock.restart() }
     function applyClose(t) {
         const D = closeDur, f = closeFrom
         planeO = (f.plane ?? 1) * (1 - M.track(t, 0, D * 0.55, M.exit))
         planeS = M.lerp(1, 1.035, M.track(t, 0, D * 0.55, M.exit))
         bgO = (f.bg ?? 1) * (1 - M.track(t, D * 0.12, D * 0.88, M.move))
         pullT = (f.pull ?? 1) * (1 - M.track(t, D * 0.12, D * 0.88, M.move))
+        finderO = (f.finder ?? 0) * (1 - M.track(t, 0, D * 0.75, M.exit))
     }
     function closed() {
         phase = "closed"
@@ -310,7 +322,8 @@ Window {
         transferring = false
         coverAnim.stop(); coverP = 0
         searching = false
-        if (!wanted) { page = "home"; pageBefore = "home"; zone = "page"; managerAt = "" }
+        if (finderLoader.item) finderLoader.item.releaseFocus()
+        if (!wanted) { finder = false; finderO = 0; page = "home"; pageBefore = "home"; zone = "page"; managerAt = "" }
         // bare desktop (no restored window took focus): briefly unmap/remap so KWin releases keyboard focus
         // and notifies rice_islands to bring the bar's islands back
         if (stage.active && !wanted) handBack()
@@ -453,7 +466,21 @@ Window {
 
     // ------------------------------------------------------------------ search (KRunner, through the launcher's runner)
     property bool searching: false
+    property bool finderMade: false
+    readonly property var finderShapes: {
+        const f = finderLoader.item
+        if (!f || !f.plate || !f.plate.visible || stage.finderO < 0.35) return []
+        f.plate.x; f.plate.y; f.plate.width; f.plate.height
+        const p = f.plate.mapToItem(null, 0, 0)
+        return [{ x: p.x, y: p.y, width: f.plate.width, height: f.plate.height, radius: f.plate.radius }]
+    }
     function openSearch(text) {
+        if (finder) {
+            finderMade = true
+            launcher.query = text || ""
+            if (finderLoader.item) finderLoader.item.setQuery(text || "")
+            return
+        }
         searching = true
         launcher.query = text || ""
     }
@@ -466,6 +493,11 @@ Window {
     // fresh every time it opens (Home, nothing searched), unless it follows the pointer from another screen
     function prepareOpen() {
         pageAsked = Date.now()
+        if (finder) {
+            finderMade = true
+            searching = false
+            return
+        }
         const carry = Shell.args && Shell.args.carry && !finder ? Shell.args.carry : null
         searching = false
         page = carry ? carry.page || "home" : "home"
@@ -473,6 +505,14 @@ Window {
         ensurePageMade(true)
     }
     onOpened: {
+        if (finder) {
+            launcher.ensureRunner()
+            const q = (Shell.args && Shell.args.query) || ""
+            launcher.query = q
+            dataWanted = false
+            Qt.callLater(() => { if (finderLoader.item) finderLoader.item.setQuery(q) })
+            return
+        }
         const carry = Shell.args && Shell.args.carry && !finder ? Shell.args.carry : null
         if (carry && Shell.debug) console.warn("ATOM stage carried page", carry.page)
         if (carry && carry.focus) { const f = carry.focus; Qt.callLater(() => { if (stage.pageApi && stage.pageApi.restore) stage.pageApi.restore(f) }) }
@@ -480,7 +520,7 @@ Window {
         now = new Date()
         Qt.callLater(() => keys.forceActiveFocus())
         dataWanted = !finder && !carry       // (fetched once it has opened, throttled: never fork mid-animation or on screen carry)
-        if (finder || (Shell.args && Shell.args.query) || (carry && carry.searching)) Qt.callLater(() => stage.openSearch(Shell.args.query || ""))
+        if ((Shell.args && Shell.args.query) || (carry && carry.searching)) Qt.callLater(() => stage.openSearch(Shell.args.query || ""))
     }
     property bool dataWanted: false
     RiceShell { id: sh; onNewData: (source, data) => { disconnectSource(source); if (source.indexOf("#scan") >= 0) stage.say("Library up to date") } }
@@ -497,8 +537,8 @@ Window {
     FocusScope {
         id: keys
         anchors.fill: parent
-        visible: stage.phase !== "closed" || stage.priming
-        focus: true
+        visible: !stage.finder && (stage.phase !== "closed" || stage.priming)
+        focus: !stage.finder
         opacity: stage.priming && stage.phase === "closed" ? 0.0015 : stage.planeO * (1 - stage.coverP)
         scale: stage.planeS * M.lerp(1, 0.965, stage.coverP)
         Keys.onPressed: event => stage.onKey(event)
@@ -552,6 +592,18 @@ Window {
             onOpen: sec => stage.toggleManager(sec)
         }
     }
+
+    // Standalone KRunner floating finder (Alt+Space, Alt+F2, typing on desktop): over live windows, no launcher backdrop
+    Loader {
+        id: finderLoader
+        anchors.fill: parent
+        active: stage.finderMade
+        visible: stage.finder && (stage.phase !== "closed" || stage.finderO > 0.001)
+        enabled: stage.finder && stage.phase !== "closed"
+        sourceComponent: finderComp
+        onLoaded: if (stage.finder && stage.phase !== "closed") item.setQuery(stage.launcher.query)
+    }
+    Component { id: finderComp; Finder { stage: atomStage } }
 
     Component { id: homePage; HomePage { stage: atomStage } }
     Component { id: searchPage; SearchPage { stage: atomStage } }
@@ -684,7 +736,7 @@ Window {
     }
     Connections {       // the pad's Y: the Theme page; its Menu (≡): the top bar
         target: Gamepad
-        enabled: stage.wanted && stage.phase === "open"
+        enabled: stage.wanted && stage.phase === "open" && !stage.finder
         function onButton(name) {
             stage.input = "pad"
             if (name === "start" && !stage.powerOver) { stage.zone === "top" ? stage.leaveTop() : stage.enterTop(); return }

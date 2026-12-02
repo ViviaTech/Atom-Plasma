@@ -87,6 +87,7 @@ Item {
             anchors.verticalCenterOffset: -parent.height * 0.03
             visible: !!(core.item && !core.item.art && !core.item.glyph && !core.item.mark && !core.item.sw && !core.item.swc && !core.item.dot)
             width: parent.width * 0.44; height: width
+            roundToIconSize: false
             source: core.item ? core.item.icon : ""
             opacity: core.popT; scale: M.lerp(0.86, 1, core.popT)
         }

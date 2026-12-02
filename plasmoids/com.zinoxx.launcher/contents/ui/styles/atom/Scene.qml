@@ -26,6 +26,7 @@ Item {
         lensCenter: scene.stage.atomAt
         lensRadius: scene.stage.page === "home" ? scene.stage.d(145) * scene.stage.atomK : 0
         grained: false
+        also: scene.stage.finderShapes
         transform: Scale {
             origin.x: scene.stage.atomAt.x; origin.y: scene.stage.atomAt.y
             xScale: bd.glass ? 1 : 1 + 0.04 * scene.stage.pullT; yScale: xScale

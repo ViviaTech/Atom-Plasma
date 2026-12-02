@@ -134,24 +134,61 @@ Item {
         Rectangle {         // the search field: the query while searching
             id: field
             readonly property bool on: bar.stage.searching
-            width: Math.max(fieldRow.implicitWidth + bar.d(40), on ? bar.d(300) : 0); height: bar.d(50); radius: height / 2
+            width: Math.min(bar.d(520), Math.max(fieldRow.implicitWidth + bar.d(36), on ? bar.d(300) : 0)); height: bar.d(50); radius: height / 2
             anchors.verticalCenter: parent.verticalCenter
             color: C.alpha(fm.containsMouse && !on ? bar.rice.fg : bar.rice.surfaceLowest, fm.containsMouse && !on ? 0.12 : on ? 0.6 : 0.38)
             border.width: on ? Math.max(1.5, bar.d(1.5)) : 1
             border.color: on ? C.alpha(bar.rice.primary, 0.7) : C.alpha(bar.rice.fg, 0.10)
             Behavior on width { NumberAnimation { duration: Tokens.ms(320); easing.type: Easing.BezierSpline; easing.bezierCurve: Tokens.calmIn } }
-            Row {
-                id: fieldRow
-                anchors.verticalCenter: parent.verticalCenter
-                x: bar.d(18)
-                spacing: bar.d(10)
-                Text { anchors.verticalCenter: parent.verticalCenter; text: "search"; visible: !field.on; color: bar.rice.fgDim; font.family: Tokens.font.icons; font.pixelSize: bar.d(22) }
-                Text { anchors.verticalCenter: parent.verticalCenter
-                       text: field.on ? bar.stage.launcher.query : "Type to search"
-                       color: field.on ? bar.rice.fg : bar.rice.fgDim; font.family: Tokens.font.ui; font.pixelSize: bar.d(17); font.weight: field.on ? Font.DemiBold : Font.Normal }
-                Rectangle { anchors.verticalCenter: parent.verticalCenter; visible: field.on; width: Math.max(2, bar.d(2)); height: bar.d(22); color: bar.rice.primary
-                            SequentialAnimation on opacity { running: field.on && bar.stage.phase === "open"; loops: Animation.Infinite
-                                PropertyAction { value: 1 } PauseAnimation { duration: 530 } PropertyAction { value: 0 } PauseAnimation { duration: 530 } } }
+            Item {
+                id: fieldClip
+                anchors.fill: parent
+                anchors.leftMargin: bar.d(18)
+                anchors.rightMargin: bar.d(18)
+                clip: true
+                Row {
+                    id: fieldRow
+                    anchors.verticalCenter: parent.verticalCenter
+                    x: field.on ? Math.min(0, fieldClip.width - implicitWidth) : 0
+                    spacing: bar.d(10)
+                    Text { anchors.verticalCenter: parent.verticalCenter; text: "search"; visible: !field.on; color: bar.rice.fgDim; font.family: Tokens.font.icons; font.pixelSize: bar.d(22) }
+                    Item {
+                        id: queryBox
+                        anchors.verticalCenter: parent.verticalCenter
+                        readonly property bool hasQuery: bar.stage.launcher.query.length > 0
+                        width: (field.on ? (hasQuery ? queryText.advance.width + bar.d(2) : 0) + caret.width : queryText.implicitWidth)
+                        height: Math.max(queryText.implicitHeight, caret.height)
+                        Text {
+                            id: queryText
+                            anchors.verticalCenter: parent.verticalCenter
+                            text: field.on ? bar.stage.launcher.query : "Type to search"
+                            color: field.on ? bar.rice.fg : bar.rice.fgDim
+                            font.family: Tokens.font.ui; font.pixelSize: bar.d(17); font.weight: field.on ? Font.DemiBold : Font.Normal
+                        }
+                        Rectangle {
+                            id: caret
+                            anchors.verticalCenter: parent.verticalCenter
+                            x: queryBox.hasQuery ? queryText.advance.width + bar.d(2) : 0
+                            visible: field.on
+                            onVisibleChanged: if (visible) opacity = 1
+                            width: Math.max(2, bar.d(2)); height: bar.d(22); radius: width / 2
+                            color: bar.rice.primary
+                            SequentialAnimation on opacity {
+                                id: caretBlink
+                                running: field.on && bar.stage.phase === "open"
+                                loops: Animation.Infinite
+                                PropertyAction { value: 1 } PauseAnimation { duration: 530 }
+                                PropertyAction { value: 0 } PauseAnimation { duration: 530 }
+                            }
+                            Connections {
+                                target: bar.stage.launcher
+                                function onQueryChanged() {
+                                    if (field.on) { caret.opacity = 1; caretBlink.restart() }
+                                }
+                            }
+                        }
+                    }
+                }
             }
             MouseArea { id: fm; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.IBeamCursor; onClicked: if (!field.on) bar.stage.openSearch("") }
             KeyRing { on: bar.stage.topKeyed === "search" }
