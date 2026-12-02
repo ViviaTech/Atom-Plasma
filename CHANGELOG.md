@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 1.1.5 (2026-12-02)
+
 **Fixes**
 - Theme → Desktop: screens with their own pinned taskbar size (`displays.<id>.size`) now show and edit that
   size directly on the Taskbar size slider via a **This screen** toggle (turning it off returns the screen to
