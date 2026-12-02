@@ -163,6 +163,13 @@ Item {
         } else if (docked) turnTo += dd
         else if (dd > 0) pv.incrementCurrentIndex(); else pv.decrementCurrentIndex()
     }
+    function resetTurn() {  // snap cleanly back to index 0 (e.g. fresh search results)
+        picked = -1
+        if (placed) placedCur = 0
+        else if (docked) { turnTo = 0; turnS.jump(0) }
+        else pv.currentIndex = 0
+        current = 0
+    }
     function bring() {      // the pointer's pick to the slot (the short way); on a placed ring it just stays the focus
         if (picked < 0) return
         if (placed) placedCur = picked

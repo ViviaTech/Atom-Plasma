@@ -18,13 +18,14 @@ Item {
     property var shells: []                 // [{ name, items, radius, size, window }]
     property color tint: rice.primary       // the focus's colour (the page reads it off its icon)
     property bool dock: false
+    property real reach: 590                // outer radius + margin (design px) this atom needs to fit vertically
     // the dock (design px): the focus x1.6 (never past 116 px), the other rings at rest x0.86, the active one 22 px further out
     readonly property real dockFocus: 1.6
     readonly property real dockMax: 116
     readonly property real dockRest: 0.86
     readonly property real dockLift: 22
     readonly property var rice: stage.look
-    readonly property real k: stage.atomK
+    readonly property real k: Math.min(1, (stage.height / 2 - stage.d(60)) / Math.max(1, stage.d(reach)))
     function d(px) { return stage.d(px) }
     readonly property real cx: stage.atomAt.x
     readonly property real cy: stage.atomAt.y

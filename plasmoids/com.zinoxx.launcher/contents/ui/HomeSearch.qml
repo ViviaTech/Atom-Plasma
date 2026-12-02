@@ -41,6 +41,7 @@ Item {
         Kirigami.Icon {
             x: hs.u(26); y: hs.u(26)
             width: hs.u(84); height: width
+            roundToIconSize: false
             source: hs.sel ? hs.sel.icon : ""
         }
         Column {
@@ -139,6 +140,7 @@ Item {
                         Kirigami.Icon {
                             anchors.verticalCenter: parent.verticalCenter
                             width: hs.u(36); height: width
+                            roundToIconSize: false
                             source: match.model.decoration
                         }
                         Column {

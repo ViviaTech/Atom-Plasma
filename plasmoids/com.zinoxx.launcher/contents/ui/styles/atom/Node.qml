@@ -40,7 +40,7 @@ Item {
                        : node.kind === "swatch" ? (node.it.swc ? wheelLook : swatchLook) : node.kind === "dot" ? dotLook
                        : node.kind === "mark" ? markLook : null
     }
-    Component { id: iconLook; Kirigami.Icon { source: node.it ? node.it.icon : "" } }
+    Component { id: iconLook; Kirigami.Icon { source: node.it ? node.it.icon : ""; roundToIconSize: false } }
     Component {
         id: artLook
         Kirigami.ShadowedImage {
