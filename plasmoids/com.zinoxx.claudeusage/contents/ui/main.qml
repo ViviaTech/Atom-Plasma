@@ -32,8 +32,21 @@ PlasmoidItem {
     // Misc Modules state (Atom.Prefs watches ~/.config/atom-plasma/settings.json live): disabling the
     // Claude module hides the bar widget, its roof window and pauses every file watcher immediately.
     readonly property bool moduleOn: Prefs.moduleEnabled("claude", true)
-    readonly property bool roofAllowed: moduleOn && !!Prefs.moduleOpt("claude", "clawd_roof", true)
+    // its options (modules/claude/module.json, Theme page > Misc Modules), all live:
+    //   clawd_seat     "Little Clawd": Clawd's seat in the island (off: he's only on the roof and in the popup)
+    //   usage_bar      "Claude usage": the double ring and the reset countdown (off: the island is Clawd's seat)
+    //   clawd_overlay  "Unbound Clawd": the island's Clawd is drawn on the roof's layer (ClawdRoof), above the bar
+    //                  and the windows, so the bar's top edge never cuts off his props and jumps
+    //   clawd_roof     up onto the island's roof when the space above it is clear
+    readonly property bool seatOn: moduleOn && !!Prefs.moduleOpt("claude", "clawd_seat", true)
+    readonly property bool usageOn: moduleOn && !!Prefs.moduleOpt("claude", "usage_bar", true)
+    readonly property bool barOn: seatOn || usageOn         // (neither: nothing of it on the bar)
+    readonly property bool roofAllowed: barOn && !!Prefs.moduleOpt("claude", "clawd_roof", true)
+    readonly property bool overlayOn: seatOn && !!Prefs.moduleOpt("claude", "clawd_overlay", true)
+    // ...and drawn there right now (the roof's window is up; while it isn't, the island draws him itself)
+    readonly property bool overlaid: overlayOn && roof.visible
     onModuleOnChanged: if (!moduleOn && panelOpen) closePanel()
+    onBarOnChanged: if (!barOn && panelOpen) closePanel()
 
     // ---------- data ----------
     // the limits, watched (no polling); the 80% / 95% notifications come from ~/.claude/statusline.sh and
@@ -52,7 +65,7 @@ PlasmoidItem {
     readonly property bool asking: checkIn.asking
     // the island turns red for a check-in, or while Claude Code waits on a permission / a question form;
     // HiddenStatus collapses it cleanly inside Panel Colorizer when the module is disabled
-    Plasmoid.status: !moduleOn ? PlasmaCore.Types.HiddenStatus
+    Plasmoid.status: !barOn ? PlasmaCore.Types.HiddenStatus
                    : asking || activity === "attention" ? PlasmaCore.Types.NeedsAttentionStatus
                    : PlasmaCore.Types.ActiveStatus
     function ackAsk() { checkIn.done() }
@@ -192,7 +205,7 @@ PlasmoidItem {
     // ---------- panel ----------
     compactRepresentation: MouseArea {
         id: compact
-        visible: root.moduleOn
+        visible: root.barOn
         readonly property Item clawd: mini      // (ClawdRoof flies from and to it)
         hoverEnabled: true
         acceptedButtons: Qt.LeftButton | Qt.MiddleButton
@@ -213,17 +226,27 @@ PlasmoidItem {
         readonly property real padL: Tokens.space.md * root.uiScale
         readonly property real padR: Tokens.space.sm * root.uiScale
         readonly property real seatW: mini.implicitWidth + Tokens.space.sm * root.uiScale      // Clawd's seat
-        readonly property real bare: padL + seatW + ringW + cdW + padR
+        // either part can be off: the rings and the countdown ("Claude usage"), Clawd's seat ("Little Clawd")
+        readonly property real usageW: root.usageOn ? ringW + cdW : 0
+        readonly property real bare: padL + (root.seatOn ? seatW : 0) + usageW + padR
         // (BarFit plans with Clawd's seat open: the bar never has to refit when he goes up to the roof)
-        readonly property var fitWidths: root.moduleOn ? [bare, bare, bare] : [0, 0, 0]
+        readonly property var fitWidths: root.barOn ? [bare, bare, bare] : [0, 0, 0]
         readonly property real shown: bare
+        // where Clawd stands on the roof, left of the island's right edge: over the middle of the rings, or
+        // (no rings) right over his seat, which then stays open
+        readonly property real roofFromR: root.usageOn ? (padL + usageW + padR) / 2
+                                                       : padR + Tokens.space.sm * root.uiScale + mini.width / 2
+        // his feet in his seat (the island's Clawd's bottom centre): the roof's layer draws him there when he's
+        // unbound (root.overlaid)
+        readonly property real feetX: row.x + seatBox.x + mini.x + mini.width / 2
+        readonly property real feetY: row.y + seatBox.y + mini.y + mini.height
         // while Clawd is up on the roof his seat closes, so the rings sit in the middle of their island
         // (the stretch is on the island's left: its right edge, and the rings, stay put)
         // whole pixels: the panel sizes a widget to the floor of a fractional width but keeps the room,
         // and the island's glass then parts at the joint (a hairline of wallpaper)
-        Layout.minimumWidth: root.moduleOn ? Math.ceil(shown - (1 - root.seat) * seatW) : 0
+        Layout.minimumWidth: root.barOn ? Math.ceil(padL + seatW * root.seat + usageW + padR) : 0
         Layout.preferredWidth: Layout.minimumWidth
-        Layout.maximumWidth: root.moduleOn ? -1 : 0
+        Layout.maximumWidth: root.barOn ? -1 : 0
         Layout.fillHeight: true
         onClicked: mouse => {
             if (mouse.button === Qt.MiddleButton) Qt.openUrlExternally("https://claude.ai/settings/usage");
@@ -233,14 +256,20 @@ PlasmoidItem {
         // the island around it lights up on hover (Panel Colorizer); Clawd says hi and its eyes follow
         // the pointer. A click on Clawd itself plays one of its acts, anywhere else opens the popup.
         // (whichever Clawd is out: the island's, or the one on its roof)
-        readonly property Item seen: root.place === "roof" ? roof.clawd : mini
+        // (unbound, the island's Clawd is drawn by the roof's layer, right where `mini` sits: where the pointer
+        // is over him is read off mini)
+        readonly property Item seen: root.place === "roof" ? roof.clawd : root.overlaid ? roof.seatClawd : mini
         onContainsMouseChanged: if (containsMouse) { seen.greet(); root.hoverPanel() } else portal.unhover()
-        onPositionChanged: mouse => seen.lookAt(seen.mapFromItem(compact, mouse.x, mouse.y).x / seen.width)
+        onPositionChanged: mouse => {
+            const by = root.place === "roof" ? seen : mini
+            seen.lookAt(by.mapFromItem(compact, mouse.x, mouse.y).x / by.width)
+        }
 
         // the hairline between this and the system rings, halfway across the gap (its own right padding,
         // Colorizer's 6 px between widgets, the system rings' left padding)
         Rectangle {
             x: compact.width - compact.padR + Math.round((compact.padR + 6 + Tokens.space.md * root.uiScale) / 2)
+            visible: compact.width > 0.5
             anchors.verticalCenter: parent.verticalCenter
             width: 1
             height: Math.round(16 * root.uiScale)     // (as the status island's own divider)
@@ -252,6 +281,7 @@ PlasmoidItem {
             anchors.verticalCenter: parent.verticalCenter
             spacing: 0
             Item {
+                id: seatBox
                 // Clawd's seat: it closes from the left, and Clawd keeps his place beside the rings, so
                 // the roof's jumps always aim at the spot he lands in
                 Layout.preferredWidth: compact.seatW * root.seat
@@ -282,19 +312,23 @@ PlasmoidItem {
                     weather: root.sky
                     pal: root.palValues
                     hovered: compact.containsMouse
-                    animate: !root.covered
-                    onHobbyTextChanged: root.barHobby = hobbyText
-                    onIdleChanged: root.barIdle = idle
+                    // unbound, the roof's layer draws him (ClawdRoof seatClawd): this one keeps his place in the
+                    // island, still and unseen (the jumps aim at it)
+                    animate: !root.covered && !root.overlaid
+                    interactive: !root.overlaid
+                    onHobbyTextChanged: if (!root.overlaid) root.barHobby = hobbyText
+                    onIdleChanged: if (!root.overlaid) root.barIdle = idle
                     Component.onCompleted: { root.barHobby = hobbyText; root.barIdle = idle }
                     onAlertClicked: root.openPanel()        // the popup has the message and Done
                     onSummoned: root.summonClaude()
                     // only while Clawd is in its island (root.place); it leaves and drops back in from above
-                    opacity: root.miniOpacity
+                    opacity: root.overlaid ? 0 : root.miniOpacity
                     transform: Translate { y: root.miniLift }
                 }
             }
             // one double ring: the session (5 h) outside, the week (7 d) inside
             Item {
+                visible: root.usageOn
                 implicitWidth: compact.ringW; implicitHeight: implicitWidth
                 Layout.alignment: Qt.AlignVCenter
                 readonly property real thick: 2.5 * root.uiScale
@@ -324,6 +358,7 @@ PlasmoidItem {
                 }
             }
             Text {
+                visible: root.usageOn
                 Layout.leftMargin: Tokens.space.sm * root.uiScale
                 Layout.preferredWidth: compact.cdW - Tokens.space.sm * root.uiScale
                 Layout.alignment: Qt.AlignVCenter
@@ -336,10 +371,12 @@ PlasmoidItem {
 
     // ---------- one Clawd, three places ----------
     // "island": in its island, as always: a window covers the space above it, or the launcher or the power
-    //           overlay has the screen;
+    //           overlay has the screen. Unbound (clawd_overlay), the roof's window draws him there, on its
+    //           layer above the bar, so the bar's top edge doesn't cut off what he holds up or how high he hops;
     // "roof":   standing on the island's roof, bigger, in a little window of its own (ClawdRoof.qml) when
     //           nothing covers that space;
-    // "popup":  in the popup while it's open.
+    // "popup":  in the popup while it's open;
+    // "away":   nowhere on the bar (Little Clawd off and the roof not free).
     // The other places show no Clawd; between them it jumps. A bar whose islands are on another screen
     // (kwin/rice_islands) or under a fullscreen window shows none at all (its window is transparent).
     readonly property var myScreen: Array.from(Qt.application.screens).find(s => s.name === myScreenName) ?? null
@@ -359,13 +396,20 @@ PlasmoidItem {
     readonly property real islandLiveH: fit.panelLayout && fit.panelLayout.height > 0 ? fit.panelLayout.height : islandH
     property real islandR: 0                // its right edge, screen-local x (it stays put: the stretch is on its left)
     property real islandW: 0                // its width with Clawd's seat open
-    property real seatW: 0
-    // on the roof Clawd stands over the middle of the rings (the island without his seat)
-    readonly property real roofCx: islandR - (islandW - seatW) / 2
-    // his window spans the whole island (his jumps start and end in its seat) and the roof spot
-    readonly property real roofWinX: Math.floor(Math.min(islandR - islandW, roofCx - roofClawdW / 2) - 8 * uiScale)
-    readonly property real roofWinW: Math.ceil(Math.max(islandR, roofCx + roofClawdW / 2) + 8 * uiScale - roofWinX)
-    readonly property real roofWinH: islandH + roofClawdH * 1.6 + 8 * uiScale
+    property real islandB: 0                // its bottom edge's height over the screen's (0, or the panel's last px)
+    // on the roof Clawd stands over the middle of the rings (the island without his seat), or over his seat
+    readonly property real roofCx: islandR - (compactRepresentationItem ? compactRepresentationItem.roofFromR : 0)
+    // his feet in his seat: screen-local x, and how high over the screen's bottom edge (live: the seat glides, the
+    // docked look lowers the island's top)
+    readonly property real seatFeetX: compactRepresentationItem ? islandR - compactRepresentationItem.width + compactRepresentationItem.feetX : 0
+    readonly property real seatFeetB: compactRepresentationItem ? islandB + compactRepresentationItem.height - compactRepresentationItem.feetY : 0
+    // his window spans the whole island (his jumps start and end in its seat) and the roof spot, with room for all
+    // he draws around himself (Clawd.reach: hats, props, visitors) in the seat, on the roof and at the top of a
+    // jump (6 cells), so nothing he does is cut off
+    readonly property var reach: roof.clawd.reach
+    readonly property real roofWinX: Math.floor(Math.min(islandR - islandW - reach.l * seatPx, roofCx - roofClawdW / 2 - reach.l * roofPx) - 2 * uiScale)
+    readonly property real roofWinW: Math.ceil(Math.max(islandR + reach.r * seatPx, roofCx + roofClawdW / 2 + reach.r * roofPx) + 2 * uiScale - roofWinX)
+    readonly property real roofWinH: Math.ceil(islandH + (10 + reach.t + 6) * roofPx + 2 * uiScale)
     readonly property var roofRect: myScreen && islandH > 0
         ? { x: myScreen.virtualX + roofCx - roofClawdW / 2, y: myScreen.virtualY + myScreen.height - islandH - roofClawdH,
             width: roofClawdW, height: roofClawdH } : null
@@ -374,7 +418,7 @@ PlasmoidItem {
         if (!it || !lay || !sc || !it.width) return
         islandR = Shell.rectOf(it, it.width, 0, 0, 0).x - sc.virtualX
         islandW = it.shown
-        seatW = it.seatW
+        islandB = Math.max(0, sc.virtualY + sc.height - Shell.rectOf(it, 0, it.height, 0, 0).y)
         // last: a height is what lets the roof window map (ClawdRoof `wanted`); set first, the very first
         // measure mapped it sized for an island of width 0 (2026-11-16: a 112 px roof, Clawd outside it)
         islandH = lay.height                // the layout runs from the island's top to the screen's edge
@@ -399,7 +443,8 @@ PlasmoidItem {
     property bool roofOk: false             // roofFree for a moment: a window dragged past doesn't bounce Clawd
     onRoofFreeChanged: { if (!roofFree) { roofSettle.stop(); roofOk = false } else roofSettle.restart() }
     Timer { id: roofSettle; interval: 450; onTriggered: root.roofOk = root.roofFree }
-    readonly property string place: panelOpen ? "popup" : roofOk ? "roof" : "island"
+    // ("away": no seat for him, Little Clawd is off, and the roof isn't free: no Clawd on the bar)
+    readonly property string place: panelOpen ? "popup" : roofOk ? "roof" : seatOn ? "island" : "away"
 
     property string clawdAt: ""             // where Clawd is now
     property real miniOpacity: 1
@@ -410,6 +455,17 @@ PlasmoidItem {
     function seatTo(v, glide) {             // (the popup keeps the seat as it was: the island doesn't reflow under it)
         seatGlide.stop()
         if (glide && Math.abs(seat - v) > 0.001) { seatGlide.to = v; seatGlide.start() } else seat = v
+    }
+    // his seat, open or closed, for Clawd at `p`: closed while he's on the roof over the rings, open on the roof
+    // when there are no rings (he stands right over it), never there with Little Clawd off
+    function seatFor(p) { return seatOn && (p === "island" || (p === "roof" && !usageOn)) ? 1 : 0 }
+    function reseat() { if (clawdAt !== "" && clawdAt !== "popup") seatTo(seatFor(clawdAt), barSeen && !screenBusy) }
+    onUsageOnChanged: reseat()
+    onSeatOnChanged: reseat()
+    // the Clawd drawing the island's seat changed (unbound or not): the popup's words follow the one that's live
+    onOverlaidChanged: {
+        const c = overlaid ? roof.seatClawd : compactRepresentationItem ? compactRepresentationItem.clawd : null
+        if (c) { barHobby = c.hobbyText; barIdle = c.idle }
     }
     // The launcher or the power overlay coming over the bar sends him down into his seat: nobody sees that
     // move (they cover the bar), so it's made at once, once they have (gliding the seat open reflowed the
@@ -424,7 +480,7 @@ PlasmoidItem {
         measure()
         for (const a of [miniLeave, miniDrop, popupLand, popupLeave]) a.stop()
         const glide = from !== "" && barSeen && !screenBusy
-        if (to !== "popup") seatTo(to === "roof" ? 0 : 1, glide)
+        if (to !== "popup") seatTo(seatFor(to), glide)
         if (!glide) {                       // nobody's watching: no jump
             roof.stopAll(); roof.rest(to === "roof")
             miniOpacity = to === "island" ? 1 : 0; miniLift = 0; popupIn = to === "popup" ? 1 : 0
@@ -432,7 +488,9 @@ PlasmoidItem {
         }
         if (to === "roof") from === "island" ? roof.up() : roof.arrive()
         else if (to === "island") from === "roof" ? roof.down() : miniDrop.start()
-        else { from === "roof" ? roof.leave() : miniLeave.start(); popupLand.start() }
+        else if (from === "roof") roof.leave()          // into the popup, or away
+        else if (from === "island") miniLeave.start()
+        if (to === "popup") popupLand.start()
         if (from === "popup") popupLeave.start()
     }
     readonly property real liftPx: Math.round(14 * uiScale)

@@ -92,6 +92,9 @@ Item {
     readonly property real unit: cell / dpr
     implicitWidth: 22 * unit
     implicitHeight: 10 * unit
+    // how far, in cells, what it draws reaches out of its 22 x 10 (hats, props, visitors: the canvas): a window
+    // that must never cut any of it off is this much bigger around it (ClawdRoof)
+    readonly property var reach: ({ l: -Art.X0, t: -Art.Y0, r: Art.X0 + Art.COLS - 22, b: Art.Y0 + Art.ROWS - 10 })
 
     function col(name, fallback) { return pal[name] ?? fallback }
 

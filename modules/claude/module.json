@@ -1,7 +1,7 @@
 {
   "id": "claude",
   "name": "Claude + Clawd",
-  "subtitle": "Session & weekly rings, Clawd roof & desk mascot, hooks",
+  "subtitle": "Session & weekly rings, Clawd in the bar, on its roof & the desk clock, hooks",
   "icon": "smart_toy",
   "accent": "#d97757",
   "bar_slot": "meters",
@@ -9,9 +9,34 @@
   "plasmoid": "com.zinoxx.claudeusage",
   "portal_kind": "claude",
   "desk": true,
-  "capabilities": ["claude"],
-  "systemd": ["atom-plasma-claude-usage.timer"],
+  "capabilities": [
+    "claude"
+  ],
+  "systemd": [
+    "atom-plasma-claude-usage.timer"
+  ],
   "config": [
+    {
+      "key": "clawd_seat",
+      "label": "Little Clawd",
+      "type": "bool",
+      "default": true,
+      "desc": "Clawd sits in the bar's meters island, beside the rings. Off: he shows up only on the island's roof (if that's on) and in the popup."
+    },
+    {
+      "key": "usage_bar",
+      "label": "Claude usage",
+      "type": "bool",
+      "default": true,
+      "desc": "The session and weekly double ring and the time until the session resets, on the bar. Off: the island holds just Clawd (the popup keeps the numbers)."
+    },
+    {
+      "key": "clawd_overlay",
+      "label": "Unbound Clawd",
+      "type": "bool",
+      "default": true,
+      "desc": "Clawd draws on his own layer above the bar and the windows, so his hats, props and jumps are never cut off by the bar's top edge."
+    },
     {
       "key": "clawd_roof",
       "label": "Clawd on bar roof",

@@ -14,6 +14,15 @@
 - Power saving never costs connectivity: the saver leaves Wi-Fi and Bluetooth alone, and `rice.py doctor` warns
   when a Wi-Fi card's power save is on (it stalls the link for seconds on phone hotspots).
 
+**Clawd**
+- Unbound Clawd (on by default): the bar's Clawd draws on his own layer above the bar and the windows, so his
+  hat, what he holds over his head and his hops are no longer cut off by the bar's top edge. On the island's
+  roof nothing is cut off any more either.
+- Three new options for the Claude module (Theme → Misc Modules), all applied live: Little Clawd (Clawd's seat in
+  the bar; off, he shows only on the roof and in the popup), Claude usage (the double ring and the reset
+  countdown; off, the island is just Clawd's seat and he hops straight up from it onto the roof), and Unbound
+  Clawd. With both Little Clawd and Claude usage off, the widget leaves the bar.
+
 **Room**
 - The Room panel drives a Bluetooth pixel screen next to the lamp: switch, brightness, and what it shows (the
   library's animations, playing as thumbnails, or its clock), with a way into the Room service's pixel studio. The

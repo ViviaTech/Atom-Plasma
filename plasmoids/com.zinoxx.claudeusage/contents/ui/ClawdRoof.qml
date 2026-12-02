@@ -7,7 +7,8 @@ import Rice
 
 // Clawd's roof (main.qml, "one Clawd, three places"): a small transparent layer surface over the Claude
 // island and the space above it. When nothing covers that space Clawd stands there, on the island's roof,
-// bigger; this window also carries the jumps between the island, the roof and the popup.
+// bigger; this window also carries the jumps between the island, the roof and the popup, and, when he's
+// unbound (w.overlaid), draws the island's Clawd too (seatClawd), so nothing he does is cut off by the bar.
 // Layer TOP: above the bar (a dock) and the windows, so it must step aside the moment a window comes over
 // the roof (main.qml does: Windows.occupied). Only Clawd takes the pointer (InputMask).
 Window {
@@ -16,6 +17,7 @@ Window {
     property var scr: null                  // the bar's Qt screen
     readonly property Item mini: w.compactRepresentationItem ? w.compactRepresentationItem.clawd : null
     readonly property alias clawd: clawd
+    readonly property alias seatClawd: seatClawd
 
     screen: scr
     x: scr ? scr.virtualX : 0               // keep Qt's idea of the position on this screen,
@@ -62,7 +64,8 @@ Window {
     // fades with the bar (kwin/rice_islands: fadeIn, fadeOut), so the roof Clawd leaves and arrives with the islands
     // (never before its screen is known: a layer surface stays on the output it was mapped on)
     // (and never before the island is measured: islandH comes last, islandW is checked too)
-    readonly property bool wanted: !!scr && w.moduleOn && w.roofAllowed && w.barSeen && !w.screenBusy && w.islandH > 0 && w.islandW > 0
+    // (for the roof, or to draw the island's Clawd unbound)
+    readonly property bool wanted: !!scr && w.moduleOn && (w.roofAllowed || w.overlayOn) && w.barSeen && !w.screenBusy && w.islandH > 0 && w.islandW > 0
     onScrChanged: if (visible) { visible = false; Qt.callLater(() => { visible = Qt.binding(() => !w.screenBusy && (wanted || shown > 0)) }) }
     property real shown: wanted ? 1 : 0
     Behavior on shown { enabled: !w.screenBusy; NumberAnimation { duration: Tokens.ms(win.wanted ? 180 : 120); easing.type: Easing.BezierSpline; easing.bezierCurve: win.wanted ? Tokens.calmIn : Tokens.calmOut } }
@@ -73,8 +76,12 @@ Window {
 
     InputMask {
         window: win
-        shapes: w.place === "roof" && clawd.opacity > 0.5 && !flight.running
-            ? [{ x: clawd.x, y: clawd.y, width: clawd.width, height: clawd.height, radius: 0 }] : []
+        shapes: {
+            const s = [], box = c => ({ x: c.x, y: c.y, width: c.width, height: c.height, radius: 0 })
+            if (w.place === "roof" && clawd.opacity > 0.5 && !flight.running) s.push(box(clawd))
+            if (w.overlaid && w.place === "island" && w.miniOpacity > 0.5 && !flight.running) s.push(box(seatClawd))
+            return s
+        }
     }
 
     // where Clawd rests on the roof (window coordinates): over the middle of the rings, its feet on the
@@ -85,6 +92,40 @@ Window {
     Item {
         anchors.fill: parent
         opacity: win.shown
+        // the island's Clawd, unbound: drawn here, right where the island's own one (then hidden) sits, and
+        // like it, it leaves and drops back in (w.miniOpacity, w.miniLift); the roof's jumps take over from it
+        Clawd {
+            id: seatClawd
+            visible: w.overlaid
+            x: win.snap(w.seatFeetX - w.roofWinX - width / 2)
+            y: win.snap(win.height - w.seatFeetB - height)
+            opacity: w.miniOpacity
+            transform: Translate { y: w.miniLift }
+            px: w.seatPx
+            continuous: false
+            mood: w.mood
+            usage: w.peak
+            working: w.working
+            activity: w.activity
+            celebrate: w.celebrate
+            warm: w.warm
+            daypart: w.daypart
+            weekend: w.weekend
+            season: w.season
+            sand: w.sand
+            alert: w.asking
+            notice: w.updating
+            noticeLevel: w.updateLevel
+            music: w.musicOn
+            weather: w.sky
+            pal: w.palValues
+            animate: w.place === "island" && win.wanted
+            hovered: !!w.compactRepresentationItem && w.compactRepresentationItem.containsMouse
+            onHobbyTextChanged: if (w.overlaid) w.barHobby = hobbyText
+            onIdleChanged: if (w.overlaid) w.barIdle = idle
+            onAlertClicked: w.openPanel()
+            onSummoned: w.summonClaude()
+        }
         Clawd {
             id: clawd
             x: win.restX
