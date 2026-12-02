@@ -2,6 +2,16 @@
 
 ## Unreleased
 
+**Battery saver**
+- It works only on battery: its switch in the launcher and the control center shows only while the charger is
+  unplugged, and it can't be turned on while plugged in.
+- Turning it off (or plugging the charger back in) now always brings the laptop screen's refresh rate back, even
+  when the panel came back on another connector (eDP-1 / eDP-2 with the GPU mode) or the lid was closed at the
+  time. Ending it on the charger is the display watcher's job now, so it works without the launcher.
+- It slows only the laptop's own screen; external monitors keep their refresh rate.
+- Plugging the charger back in restores the power profile from before too, unless Plasma's power settings set
+  one for the charger.
+
 **Room**
 - The Room panel drives a Bluetooth pixel screen next to the lamp: switch, brightness, and what it shows (the
   library's animations, playing as thumbnails, or its clock), with a way into the Room service's pixel studio. The

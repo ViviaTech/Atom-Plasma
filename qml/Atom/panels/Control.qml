@@ -97,10 +97,15 @@ FocusScope {
     // KWin handles the notification on its own time: read again a moment after the write's answer
     Timer { id: nightRecheck; interval: 700; onTriggered: night.read() }
 
-    // the battery (laptops), the rice's battery saver
-    P5Support.DataSource { engine: "powermanagement"; connectedSources: ["Battery"]; onNewData: (s, d) => cc.batt = d }
+    // the battery (laptops), the rice's battery saver: its tile shows only on battery (or while it is still on)
+    P5Support.DataSource {
+        engine: "powermanagement"; connectedSources: ["Battery", "AC Adapter"]
+        onNewData: (s, d) => { if (s === "AC Adapter") cc.ac = d; else cc.batt = d }
+    }
     property var batt: ({})
+    property var ac: ({})
     readonly property bool hasBattery: batt["Has Battery"] === true
+    readonly property bool onBattery: hasBattery && ac["Plugged in"] === false
     readonly property int charge: Number(batt["Percent"]) || 0
     readonly property bool charging: batt["State"] === "Charging" || batt["State"] === "FullyCharged"
     WatchedJson {
@@ -290,13 +295,13 @@ FocusScope {
             }
             Tile {
                 Layout.fillWidth: true
-                visible: cc.hasBattery
+                visible: cc.onBattery || cc.saverOn
                 pal: cc.pal; ui: cc.ui
                 icon: "eco"
                 label: "Battery saver"
                 sub: cc.saverOn ? "On" : "Off"
                 on: cc.saverOn
-                onToggled: cc.run('python3 "$HOME/.config/plasma-rice/bin/battery-saver.py" ' + (cc.saverOn ? "off" : "on"))
+                onToggled: if (cc.saverOn || cc.onBattery) cc.run('python3 "$HOME/.config/plasma-rice/bin/battery-saver.py" ' + (cc.saverOn ? "off" : "on"))
             }
         }
 

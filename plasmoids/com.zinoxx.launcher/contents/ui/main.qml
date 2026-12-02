@@ -329,17 +329,18 @@ PlasmoidItem {
 
     function greeting(h) { return h < 5 ? "Up late," : h < 12 ? "Good morning," : h < 18 ? "Good afternoon," : "Good evening," }
 
-    // battery saver (plasma-rice/bin/battery-saver.py): its switch on the hero card shows only while the
-    // laptop runs on battery. Plasma's power engine follows UPower's signals, so nothing is polled. When
-    // the charger comes back the saver ends by itself (the lights; PowerDevil picks the AC profile)
+    // battery saver (plasma-rice/bin/battery-saver.py): its switch on the top bar shows only while the laptop
+    // runs on battery (the charger unplugged), or while the saver is still on. Plasma's power engine follows
+    // UPower's signals, so nothing is polled. The script refuses to start on the charger, and displayd ends the
+    // saver when the charger comes back: nothing here has to.
     P5Support.DataSource {
         engine: "powermanagement"
-        connectedSources: ["Battery"]
-        onNewData: (source, data) => root.batt = data
+        connectedSources: ["Battery", "AC Adapter"]
+        onNewData: (source, data) => { if (source === "AC Adapter") root.ac = data; else root.batt = data }
     }
     property var batt: ({})
-    readonly property bool unplugged: batt["Has Battery"] === true && batt["State"] === "Discharging"
-    readonly property bool plugged: batt["Has Battery"] === true && !!batt["State"] && batt["State"] !== "Discharging"
+    property var ac: ({})
+    readonly property bool unplugged: batt["Has Battery"] === true && ac["Plugged in"] === false
     WatchedJson {
         id: saverFile
         path: String(StandardPaths.writableLocation(StandardPaths.HomeLocation)).replace(/^file:\/\//, "") + "/.local/state/rice/battery-saver.json"
@@ -350,12 +351,11 @@ PlasmoidItem {
     property bool saverWant: false
     readonly property bool saverShown: saverBusy ? saverWant : saverOn
     function setSaver(on) {
+        if (on && !unplugged) return        // (on battery only; the script refuses too)
         saverWant = on; saverBusy = true; saverTimeout.restart()
         run('python3 "$HOME/.config/plasma-rice/bin/battery-saver.py" ' + (on ? "on" : "off"))
     }
-    Timer { id: saverTimeout; interval: 8000; onTriggered: root.saverBusy = false }    // it was already so
-    readonly property bool saverStale: plugged && saverOn
-    onSaverStaleChanged: if (saverStale) run('python3 "$HOME/.config/plasma-rice/bin/battery-saver.py" off --plugged')
+    Timer { id: saverTimeout; interval: 8000; onTriggered: root.saverBusy = false }    // it was already so (or refused)
 
     // ------------------------------------------------------------------ right-click menu
     PlasmaExtras.Menu {
