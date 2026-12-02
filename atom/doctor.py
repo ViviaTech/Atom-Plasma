@@ -40,6 +40,23 @@ def shell_loads():
         os.unlink(f.name)
 
 
+def wifi_power_save():
+    """{interface: power save on?} for every Wi-Fi interface (`iw`, no root; {} without Wi-Fi or iw)."""
+    r = util.run("iw", "dev", quiet=True)
+    ifaces = [l.split()[1] for l in (r.stdout.splitlines() if r.returncode == 0 else [])
+              if l.strip().startswith("Interface ") and len(l.split()) > 1]
+    out = {}
+    for i in ifaces:
+        r = util.run("iw", "dev", i, "get", "power_save", quiet=True)
+        if r.returncode == 0 and "Power save:" in r.stdout:
+            out[i] = r.stdout.split("Power save:", 1)[1].strip().lower() == "on"
+    return out
+
+
+WIFI_FIX = ("printf '[connection]\\nwifi.powersave = 2\\n' | sudo tee /etc/NetworkManager/conf.d/wifi-powersave-off.conf"
+            " && sudo nmcli general reload && nmcli device reapply IFACE")
+
+
 def checks():
     """[(ok, what, fix)]"""
     out = []
@@ -115,6 +132,13 @@ def checks():
     old = install.old_paths()
     out.append((not old, "nothing calls the scripts at their old place (they're in bin/)"
                 + "".join(f"\n       {f}:{n}: {line}" for f, n, line in old), "point those at ~/.config/plasma-rice/bin/..."))
+    # on the move = a phone hotspot or café Wi-Fi: power save there stalls the link for seconds (the MT7921
+    # did, 2026-12-02). Power saving never costs connectivity: the battery saver leaves the radios alone.
+    if caps.feature("battery_saver", cfg):
+        for i, on in wifi_power_save().items():
+            out.append((not on, f"Wi-Fi {i} at full speed (power save off; the battery saver never touches it)"
+                        + (": power save is ON (seconds-long stalls on hotspots)" if on else ""),
+                        WIFI_FIX.replace("IFACE", i)))
     out.append((migrate.version() >= migrate.VERSION, f"saved state version {migrate.version()}", "rice.py screens"))
     return out
 

@@ -11,6 +11,8 @@
 - It slows only the laptop's own screen; external monitors keep their refresh rate.
 - Plugging the charger back in restores the power profile from before too, unless Plasma's power settings set
   one for the charger.
+- Power saving never costs connectivity: the saver leaves Wi-Fi and Bluetooth alone, and `rice.py doctor` warns
+  when a Wi-Fi card's power save is on (it stalls the link for seconds on phone hotspots).
 
 **Room**
 - The Room panel drives a Bluetooth pixel screen next to the lamp: switch, brightness, and what it shows (the

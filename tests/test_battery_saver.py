@@ -1,6 +1,7 @@
 """bin/battery-saver.py: the pure parts (which screen, which rate, when to restore). Nothing here touches the
 real screens, profile or keyboards."""
 import importlib.util
+import re
 import unittest
 from pathlib import Path
 
@@ -76,6 +77,18 @@ class State(unittest.TestCase):
         self.assertEqual(bs.powerdevil_ac_profile("[AC][Performance]\nPowerProfile=performance\n"
                                                   "[Battery][Performance]\nPowerProfile=power-saver\n"), "performance")
         self.assertEqual(bs.powerdevil_ac_profile("[Battery][Performance]\nPowerProfile=power-saver\n"), "")
+
+
+class LeavesTheRadiosAlone(unittest.TestCase):
+    """Power saving never costs connectivity (the user's rule, 2026-12-02): on battery the user is on a hotspot or
+    café Wi-Fi, where Wi-Fi power save stalled the link for seconds; Bluetooth carries their headphones."""
+
+    def test_no_network_or_radio_tools(self):
+        src = (ROOT / "bin/battery-saver.py").read_text()
+        code = src.split('"""', 2)[2]          # (past the docstring, which may name them)
+        for word in ("iw", "rfkill", "ethtool", "powertop", "tlp", "nmcli", "bluetoothctl", "/sys/class/net",
+                     "/sys/bus/pci", "power/control", "pcie_aspm", "power_save", "powersave"):
+            self.assertNotRegex(code, rf"[\"'/ ]{re.escape(word)}[\"' /]", word)
 
 
 if __name__ == "__main__":
