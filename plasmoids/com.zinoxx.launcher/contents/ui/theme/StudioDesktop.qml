@@ -14,6 +14,13 @@ Column {
     readonly property var tsizeRow: studio.row("tsize")
     readonly property var tsize: tsizeRow ? tsizeRow.items[0] : null
     readonly property var auto: tsizeRow && tsizeRow.tools ? tsizeRow.tools.find(t => t.id === "ui:auto") : null
+    readonly property var own: tsizeRow && tsizeRow.tools ? tsizeRow.tools.find(t => t.id === "ui:own") : null
+    readonly property string tsizeNote: {
+        if (!tsize) return "its popups and the desk's clocks follow it"
+        if (tsize.own) return "only on the " + (tsize.screenLabel || "current screen") + " · turn off This screen to follow every screen"
+        if (tsize.otherOwn && tsize.otherOwn.length) return "its popups and the desk's clocks follow it · " + tsize.otherOwn.join(", ")
+        return "its popups and the desk's clocks follow it"
+    }
     readonly property var islands: (studio.row("bar") || { items: [] }).items
     readonly property string wall: studio.targetThumb ? "file://" + studio.targetThumb : ""
     readonly property var targetVals: studio.targetPal && studio.targetPal.values ? studio.targetPal.values : ({})
@@ -80,12 +87,13 @@ Column {
         onCommit: v => dc.studio.slide(dc.topSize, v)
     }
     Item { width: 1; height: dc.d(30) }
-    StudioCap { studio: dc.studio; text: "Taskbar size"; note: "its popups and the desk's clocks follow it" }
+    StudioCap { studio: dc.studio; text: "Taskbar size"; note: dc.tsizeNote }
     Item { width: 1; height: dc.d(12) }
     Row {
-        spacing: dc.d(18)
+        spacing: dc.d(14)
         StudioSlider {
             visible: !!dc.tsize
+            width: dc.d(810)
             studio: dc.studio
             fkey: "sl:tsize"
             value: dc.tsize ? dc.tsize.v : 1
@@ -96,7 +104,18 @@ Column {
             onCommit: v => dc.studio.slide(dc.tsize, v)
         }
         StudioToggle {
-            visible: !!dc.auto
+            visible: !!dc.own
+            anchors.verticalCenter: parent.verticalCenter
+            studio: dc.studio
+            fkey: "tg:uiown"
+            text: "This screen"
+            chosen: !!(dc.own && dc.own.on)
+            desc: "<b>This screen</b> " + (chosen ? "On: only the " + (dc.own && dc.own.screenLabel ? dc.own.screenLabel : "current screen") + " uses this size."
+                                                  : "Off: follows the global taskbar size.")
+            onActivated: dc.studio.model.tool("ui:own")
+        }
+        StudioToggle {
+            visible: !!(dc.auto && !(dc.own && dc.own.on))
             anchors.verticalCenter: parent.verticalCenter
             studio: dc.studio
             fkey: "tg:uiauto"

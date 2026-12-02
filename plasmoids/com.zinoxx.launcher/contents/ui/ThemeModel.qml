@@ -94,7 +94,9 @@ Item {
         if (!it || !it.slider) return
         v = Math.round(Math.round(Math.max(it.min, Math.min(it.max, v)) / it.step) * it.step * 100) / 100
         setDraft("slider:" + it.key, v)
-        const argv = it.key === "lsize" ? ["launcher", "size", String(v)] : it.key === "top" ? ["top", "size", String(v)]
+        const argv = it.key === "lsize" ? ["launcher", "size", String(v)]
+                   : it.key === "top" ? ["top", "size", String(v)]
+                   : it.own ? ["ui", "set", "--screen", it.screen || screenName, "--own", String(v)]
                    : ["ui", "set", "--size", String(v)]
         run("live:" + it.key, riceCmd(argv))
     }
@@ -184,6 +186,20 @@ Item {
             const on = !(draft["ui:auto"] ?? !!ui.auto)
             setDraft("ui:auto", on)
             run("live:uiauto", riceCmd(["ui", "set", "--auto", String(on)]))
+        }
+        else if (id === "ui:own") {         // this screen keeps its own taskbar size, or follows the global slider
+            const ui = page && page.ui || {}
+            const sc = (ui.screens || []).find(s => s.name === screenName) || (ui.screens || [])[0]
+            if (!sc) return
+            const was = draft["ui:own"] !== undefined ? draft["ui:own"] : sc.own
+            const on = !(was !== null && was !== undefined && Number(was) > 0)
+            const v = on ? Math.round(Math.round(Math.max(0.8, Math.min(1.8, Number(sc.size || 1))) / 0.05) * 0.05 * 100) / 100 : null
+            const d = Object.assign({}, draft)
+            d["ui:own"] = v
+            delete d["slider:tsize"]
+            draft = d
+            build()
+            run("live:uiown", riceCmd(["ui", "set", "--screen", sc.name, "--own", on ? String(v) : "auto"]))
         }
     }
     // a fresh answer from rice.py / rgb.py replaces what was shown while on its way
@@ -287,16 +303,32 @@ Item {
             Sl("top", "top", "Top bar size", tnow, 1.05, "The bar at the top of every screen: its strip and the window shelf it opens, on each screen's standard size.",
                [sizeText(tnow), "Each screen's standard size × this"], "Default") ] })
         // the taskbar: its size (its popups and the desk's clocks follow it), then its islands' glass
+        // If this screen has its own size override (displays.<id>.size), the slider edits it directly
+        // and the "This screen" toggle lets the user switch between per-screen and global sizing.
+        const uiScr = (ui.screens || []).find(s => s.name === screenName) || (ui.screens || [])[0] || null
+        const ownRaw = draft["ui:own"] !== undefined ? draft["ui:own"] : (uiScr ? uiScr.own : null)
+        const ownOn = ownRaw !== null && ownRaw !== undefined && Number(ownRaw) > 0
+        const ownLabel = uiScr ? uiScr.label : ""
         const auto = draft["ui:auto"] ?? !!ui.auto
-        const bnow = draft["slider:tsize"] ?? (ui.size || 1)
-        const own = (ui.screens || []).filter(x => x.own).map(x => "the " + String(x.label).toLowerCase() + " keeps its own " + sizeText(x.own))
-        out.push({ id: "tsize", title: "Taskbar size", items: [
-            Sl("tsize", "tsize", "Taskbar size", bnow, 1.0,
-               (auto ? "The taskbar, its popups and the desk's clocks, on each screen's standard size." : "The taskbar, its popups and the desk's clocks, this size on every screen.")
-               + (own.length ? " (" + own.join(", ") + ".)" : ""),
-               [sizeText(bnow), auto ? "Each screen's standard size × this" : "The same on every screen"], auto ? "Standard" : "1×") ],
+        const bnow = draft["slider:tsize"] ?? (ownOn ? Number(ownRaw) : (ui.size || 1))
+        const bDef = ownOn ? (uiScr && uiScr.standard ? uiScr.standard : 1.0) : 1.0
+        const otherOwn = (ui.screens || []).filter(x => x.own && (!uiScr || x.name !== uiScr.name))
+            .map(x => String(x.label) + " keeps its own " + sizeText(x.own))
+        const tsizeItem = Object.assign(Sl("tsize", "tsize", "Taskbar size", bnow, bDef,
+               ownOn ? ("This screen's own size (" + ownLabel + "). Turn off This screen to follow every screen.")
+                     : (auto ? "The taskbar, its popups and the desk's clocks, on each screen's standard size."
+                             : "The taskbar, its popups and the desk's clocks, this size on every screen.")
+                       + (otherOwn.length ? " (" + otherOwn.join(", ") + ".)" : ""),
+               [sizeText(bnow), ownOn ? (ownLabel + " only") : auto ? "Each screen's standard size × this" : "The same on every screen"],
+               ownOn ? "Standard" : auto ? "Standard" : "1×"),
+               { own: ownOn, screen: uiScr ? uiScr.name : screenName, screenLabel: ownLabel, otherOwn: otherOwn,
+                 min: Math.min(0.8, Math.floor(bnow * 20) / 20), max: Math.max(1.8, Math.ceil(bnow * 20) / 20) })
+        out.push({ id: "tsize", title: "Taskbar size", items: [tsizeItem],
             tools: [{ id: "ui:auto", kind: "toggle", icon: "auto_awesome", label: "Automatic", on: auto,
-                      tip: auto ? "On: each screen at its standard size × this" : "Off: this size on every screen" }] })
+                      tip: auto ? "On: each screen at its standard size × this" : "Off: this size on every screen" },
+                    { id: "ui:own", kind: "toggle", icon: "desktop_windows", label: "This screen", on: ownOn,
+                      screenLabel: ownLabel,
+                      tip: ownOn ? ("On: only the " + ownLabel + " uses this size") : ("Off: the " + ownLabel + " follows the global size") }] })
         // the taskbar's islands: their glass (rice.py bar style: Panel Colorizer looks, on every bar)
         const bs = Prefs.barStyle
         const B = (style, name, desc) => ({ kind: "barstyle", key: "bar:" + style, style: style, name: name, current: bs === style,
