@@ -118,7 +118,9 @@ FocusScope {
                     smooth: false
                     fillMode: Image.PreserveAspectFit
                     playing: visible && card.visible && rp.visible
-                    cache: false
+                    // cache: false sets QMovie::CacheNone, which can't rewind a sequential HTTP
+                    // reply at loop end and recurses infinitely in onMovieFinished(); ?v= busts updates.
+                    cache: true
                 }
                 Text {
                     visible: card.clock
@@ -520,7 +522,7 @@ FocusScope {
                         title: "Clock"
                         clock: true
                         selected: lights.screenShow.clock !== undefined
-                        onPicked: lights.showClock(0)
+                        onPicked: lights.showClock(1)
                     }
                 }
                 Text {
@@ -532,11 +534,21 @@ FocusScope {
                     font.family: Tokens.font.ui
                     font.pixelSize: rp.u(11)
                 }
-                Chip {
-                    pal: rp.pal; ui: rp.ui; small: true
+                Flow {
+                    Layout.fillWidth: true
                     Layout.topMargin: rp.u(2)
-                    glyph: "brush"; text: "Open the pixel studio"
-                    onClicked: rp.openStudio()
+                    spacing: rp.u(6)
+                    Chip {
+                        pal: rp.pal; ui: rp.ui; small: true
+                        glyph: "brush"; text: "Open the pixel studio"
+                        onClicked: rp.openStudio()
+                    }
+                    Chip {
+                        pal: rp.pal; ui: rp.ui; small: true
+                        glyph: "flip"; text: "Flip 180°"
+                        selected: lights.screenFlipped
+                        onClicked: lights.setScreenFlip(!lights.screenFlipped)
+                    }
                 }
             }
         }

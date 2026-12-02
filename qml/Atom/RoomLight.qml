@@ -162,7 +162,7 @@ QtObject {
         roomPost("sync", "/api/sync", fields)
     }
     function applySync() { roomPost("apply", "/api/sync/apply", {}) }
-    function wake() { if (roomReachable && home) roomPost("wake", "/api/wake", {}) }
+    function wake() { if (roomReachable && home) { roomPost("wake", "/api/wake", {}, 250); screenCheck.restart() } }
     // reset the Bluetooth adapter (the service does it): frees the radio for the strip; headphones reconnect
     function resetBluetooth() { roomPatch("strip", { status: "connecting", stuck: false }); roomPost("reset", "/api/reset", {}) }
 
@@ -171,6 +171,7 @@ QtObject {
     readonly property bool screenEnabled: roomReachable && screen !== null
     readonly property bool screenOn: screenEnabled && !!screen.on
     readonly property int screenBright: screen ? screen.bright : 0
+    readonly property bool screenFlipped: screenEnabled && !!screen.flip
     readonly property bool screenTrouble: screenEnabled && screen.status === "error"
     readonly property bool screenBusy: screenEnabled && (screen.status === "connecting" || screen.status === "sending")
     readonly property var screenShow: screen && screen.show ? screen.show : ({})
@@ -194,27 +195,41 @@ QtObject {
         return (screenShowing ? screenShowing + " · " : "") + screenBright + "%"
     }
     function setScreen(on) {
-        roomPatch("screen", { on: on })
-        roomPost("screen-power", "/api/screen", { on: on })
+        roomPatch("screen", { on: on, progress: on ? (screen ? screen.progress : null) : null })
+        roomPost("screen-power", "/api/screen", { on: on }, 300)
+        screenCheck.restart()
     }
     function setScreenBright(v) {
         const level = Math.max(1, Math.min(100, Math.round(v)))
-        roomPatch("screen", { bright: level })
-        roomPost("screen-bright", "/api/screen", { bright: level })
+        roomPatch("screen", { bright: level, on: true })
+        roomPost("screen-bright", "/api/screen", { bright: level, on: true })
+    }
+    function setScreenFlip(want) {
+        roomPatch("screen", { flip: want })
+        roomPost("screen-flip", "/api/screen", { flip: want }, 300)
+        screenCheck.restart()
     }
     function showOnScreen(id) {
         roomPatch("screen", { show: { item: id }, on: true })
-        roomPost("screen-show", "/api/screen", { show: { item: id } })
+        roomPost("screen-show", "/api/screen", { show: { item: id } }, 300)
+        screenCheck.restart()
     }
     function showClock(style) {
-        roomPatch("screen", { show: { clock: style || 0 }, on: true })
-        roomPost("screen-show", "/api/screen", { show: { clock: style || 0 } })
+        roomPatch("screen", { show: { clock: style || 1 }, on: true })
+        roomPost("screen-show", "/api/screen", { show: { clock: style || 1 } }, 300)
+        screenCheck.restart()
     }
-    function resendScreen() { roomPatch("screen", { status: "connecting" }); roomPost("screen-resend", "/api/screen", { resend: true }) }
+    function resendScreen() {
+        roomPatch("screen", { status: "connecting" })
+        roomPost("screen-resend", "/api/screen", { resend: true }, 300)
+        screenCheck.restart()
+    }
     function loadScreenItems() {
         if (!roomReachable && roomLoaded) return
         request(roomBase, "GET", "/api/screen/items", "", null, 8000, (ok, data) => {
-            if (ok && data && data.items) screenItems = data.items.map(i => ({ id: i.id, name: i.name, frames: i.frames, ms: i.ms, updated: i.updated }))
+            if (!ok || !data || !data.items) return
+            const next = data.items.map(i => ({ id: i.id, name: i.name, frames: i.frames, ms: i.ms, updated: i.updated }))
+            if (JSON.stringify(next) !== JSON.stringify(screenItems)) screenItems = next
         })
     }
 
@@ -270,9 +285,9 @@ QtObject {
     }
     function lampGone() { lampLoaded = true; lampProblem = "The lamp service isn't running." }
 
-    function roomPost(slot, path, body) {
+    function roomPost(slot, path, body, quietMs) {
         roomQueue[slot] = { path: path, body: body }
-        roomQuiet = Date.now() + 1500
+        roomQuiet = Math.max(roomQuiet, Date.now() + (quietMs !== undefined ? quietMs : 1500))
         roomPump()
     }
     function roomPump() {
@@ -335,9 +350,12 @@ QtObject {
     }
     property Component guardTimer: Component { Timer { running: true } }
 
-    // often while looked at; slowly otherwise, and rarely when neither service is there at all
+    // quick follow-up after a screen click so "Sending xx%" / errors appear right away
+    property Timer screenCheck: Timer { interval: 350; onTriggered: rl.refresh() }
+
+    // often while looked at (and faster while uploading); slowly otherwise, rarely when neither service is up
     property Timer poll: Timer {
-        interval: rl.watched ? 2000 : (rl.roomReachable || rl.lampReachable) ? 10000 : 60000
+        interval: rl.watched ? ((rl.screenBusy || rl.stripBusy) ? 400 : 2000) : (rl.roomReachable || rl.lampReachable) ? 10000 : 60000
         repeat: true
         running: true
         triggeredOnStart: true
