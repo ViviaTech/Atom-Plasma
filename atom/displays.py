@@ -237,7 +237,9 @@ def id_for(key, ds=None, reg=None):
 
 
 # ---------------------------------------------------------------------------------------------- arrangement
-EPS = 0.5           # logical px: positions are whole numbers, fractional sizes leave sub-pixel seams
+EPS = 1e-6          # logical px: ANY overlap counts. A fractional size (2560 / 1.15 = 2226.09) placed flush
+                    # at a whole x overlaps its neighbour by 0.09 px, and KWin then applies that neighbour's
+                    # top/bottom struts to this screen too (a dead band windows can't fill).
 
 
 def overlap(a, b):

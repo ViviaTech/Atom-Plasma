@@ -102,6 +102,17 @@ class Arrangement(unittest.TestCase):
         self.assertEqual(D.check(ds)["overlaps"], [["eDP-1", "DP-1", 32.0, 864.0]])
         self.assertSound(apply(ds, D.fix(ds)))
 
+    def test_a_sub_pixel_overlap_counts(self):
+        """2560 / 1.15 = 2226.09: flush at x=4627 the laptop overlapped it by 0.09 px, and KWin applied the
+        laptop's top strut to the 1440p (a dead band at its top, 2026-12-05)."""
+        ds = topo(out("DP-1", 0, 0, 3840, 2160, 1.6, (597, 336), priority=3),
+                  out("DP-3", 2401, 98, 2560, 1440, 1.15, (597, 336), priority=1),
+                  out("eDP-2", 4627, 270, 1920, 1080, 1.0, (344, 193), priority=2, typ=7))
+        self.assertEqual(D.check(ds)["overlaps"], [["DP-3", "eDP-2", 0.09, 1080.0]])
+        moved = D.fix(ds)
+        self.assertSound(apply(ds, moved))
+        self.assertGreaterEqual(dict((d.connector, d.x) for d in ds)["eDP-2"], 4628)
+
     def test_a_gap_is_closed(self):
         ds = topo(out("DP-1", 0, 0, 1920, 1080, priority=1), out("DP-2", 2400, 100, 1920, 1080))
         self.assertEqual(D.check(ds)["apart"], ["DP-2"])
