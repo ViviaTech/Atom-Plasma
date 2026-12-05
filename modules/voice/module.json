@@ -1,0 +1,112 @@
+{
+  "id": "voice",
+  "name": "Voice Agent",
+  "subtitle": "Say “hey Jarvis” from anywhere: it talks, checks your system and hands real work to Claude Code",
+  "icon": "graphic_eq",
+  "accent": "#5ec8e5",
+  "order": 40,
+  "default_enabled": false,
+  "systemd": [
+    "atom-plasma-voice.service"
+  ],
+  "setup": "bin/atom-voice",
+  "config": [
+    {
+      "key": "voice",
+      "label": "Voice",
+      "type": "choice",
+      "default": "kokoro:bm_george",
+      "desc": "How it sounds. Kokoro voices sound the most natural (English); Supertonic is quicker and speaks 31 languages. A new voice downloads its model the first time (Kokoro ~350 MB, Supertonic ~130 MB).",
+      "options": [
+        {"value": "kokoro:bm_george", "label": "George · British"},
+        {"value": "kokoro:bm_lewis", "label": "Lewis · British, deep"},
+        {"value": "kokoro:bm_fable", "label": "Fable · British"},
+        {"value": "kokoro:am_michael", "label": "Michael · American"},
+        {"value": "kokoro:af_heart", "label": "Heart · American"},
+        {"value": "kokoro:bf_emma", "label": "Emma · British"},
+        {"value": "supertonic:5", "label": "Supertonic · Male 1"},
+        {"value": "supertonic:8", "label": "Supertonic · Male 2"},
+        {"value": "supertonic:0", "label": "Supertonic · Female 1"},
+        {"value": "supertonic:2", "label": "Supertonic · Female 2"}
+      ]
+    },
+    {
+      "key": "language",
+      "label": "Language",
+      "type": "choice",
+      "default": "en",
+      "desc": "The language you speak and it answers in. Speech recognition understands all three; Portuguese and Spanish answers use a Supertonic voice.",
+      "options": [
+        {"value": "en", "label": "English"},
+        {"value": "pt", "label": "Português"},
+        {"value": "es", "label": "Español"}
+      ]
+    },
+    {
+      "key": "brain",
+      "label": "Brain",
+      "type": "choice",
+      "default": "haiku",
+      "desc": "The model that talks with you. Haiku answers fastest and costs the least; Sonnet thinks harder. Real work always goes to Claude Code.",
+      "options": [
+        {"value": "haiku", "label": "Haiku 5.5 · fast"},
+        {"value": "sonnet", "label": "Sonnet 5.5 · smarter"}
+      ]
+    },
+    {
+      "key": "follow_up",
+      "label": "Keep the conversation going",
+      "type": "bool",
+      "default": true,
+      "desc": "After it answers, it keeps listening for a few seconds so you can reply without saying its name again."
+    },
+    {
+      "key": "barge_in",
+      "label": "Interrupt by talking",
+      "type": "bool",
+      "default": false,
+      "desc": "Talking over it stops it. Needs headphones: through speakers it would hear itself. Its name always interrupts it."
+    },
+    {
+      "key": "duck",
+      "label": "Lower other audio",
+      "type": "bool",
+      "default": true,
+      "desc": "Games, music and videos go quieter while you talk with it, and come back after."
+    },
+    {
+      "key": "confirm",
+      "label": "Ask before acting",
+      "type": "bool",
+      "default": true,
+      "desc": "Before it restarts the shell or lets Claude Code change things, it asks and waits for a spoken yes."
+    },
+    {
+      "key": "web_search",
+      "label": "Web search",
+      "type": "bool",
+      "default": true,
+      "desc": "It may search the web for current facts (news, scores, prices)."
+    },
+    {
+      "key": "claude_memory",
+      "label": "Knows what Claude Code knows",
+      "type": "bool",
+      "default": true,
+      "desc": "It reads your global Claude Code memory (~/.claude/CLAUDE.md) so it knows you and this machine."
+    },
+    {
+      "key": "chimes",
+      "label": "Chimes",
+      "type": "bool",
+      "default": true,
+      "desc": "Soft tones when it starts and stops listening."
+    },
+    {"key": "name", "label": "Name", "type": "string", "default": "Jarvis",
+     "desc": "What it calls itself (the wake word stays “hey Jarvis” until a custom one is trained)."},
+    {"key": "mic", "label": "Microphone", "type": "string", "default": "",
+     "desc": "Part of a PipeWire source name to listen on; empty = the default source."},
+    {"key": "wake_threshold", "label": "Wake sensitivity", "type": "string", "default": "0.5",
+     "desc": "0..1; higher = fewer false wakes, more missed ones."}
+  ]
+}

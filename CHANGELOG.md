@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+**Voice Agent (new module, off by default)**
+- "Hey Jarvis" from anywhere: a spoken assistant that checks the system, controls media and volume, looks at the
+  screen, sets timers, searches the web and hands real work to Claude Code, then reads the result back. After each
+  answer it keeps listening a few seconds, so a conversation needs the name once. Turn it on in Theme → Misc
+  Modules; it needs an Anthropic API key (`atom-voice key`).
+- Speech runs locally on the CPU (wake word, turn detection, Nemotron streaming speech recognition, Kokoro and
+  Supertonic voices in English, Portuguese and Spanish). Idle, only the wake word runs; the big models load on
+  demand and unload after ten quiet minutes.
+
 **Battery saver**
 - It works only on battery: its switch in the launcher and the control center shows only while the charger is
   unplugged, and it can't be turned on while plugged in.

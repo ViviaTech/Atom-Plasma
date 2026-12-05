@@ -71,7 +71,7 @@ rice.py bar style solid|satin|aurora|matte|clear|liquid|none
 
 ---
 
-## Misc Modules (Claude, Gemini & Custom Extensions)
+## Misc Modules (Claude, Gemini, Voice & Custom Extensions)
 
 Optional AI & desktop integrations are standalone **modules** managed in **Theme → Misc Modules** or via `rice.py modules`. Turn any module on/off independently without affecting others — or drop your own custom module (ChatGPT, Grok, Codex, etc.) into `~/.config/atom-plasma/modules/<id>/` (see [modules/README.md](modules/README.md)).
 
@@ -85,6 +85,22 @@ A minimalist Gemini-inspired usage widget sitting right alongside Claude on the 
 - **Gemini 4-point star + horizon usage meter** showing your remaining quota and reset countdown (with a full per-model / Flash / Pro quota breakdown popup).
 - **Selectable star palette:** switch live between **Gemini gradient** (iridescent violet→blue→cyan) and **4-colour star** (classic Google/Gemini four-point hues).
 - **Antigravity gravity waves:** soft organic radial gravitational ripples emit around the star whenever Gemini / Antigravity is actively working — driven event-by-event via Gemini CLI hooks (`bin/gemini-hook.sh`) and live T3 Code session activity (`bin/t3-activity.py` watching T3 Code's SQLite WAL via `FileWatch`, 0% idle polling).
+
+### Voice Agent (`voice`, off by default)
+Say **"hey Jarvis"** from anywhere (a game, a film) and talk to your desktop. It answers out loud, keeps listening a
+few seconds after each answer so a conversation needs the name only once, checks the system (desktop, audio, GPU,
+network, disk, errors, updates), controls media and volume, looks at the screen, sets timers, searches the web, and
+hands real work to **Claude Code** in the background (investigate by default; fixes only after a spoken yes),
+reading the result back when it's done. Other audio ducks while you talk. `Meta+Alt+J` is push-to-talk.
+- **Local speech, on the CPU** (the GPU stays the game's): LiveKit wake word, Silero VAD, Pipecat Smart Turn v3 (it
+  waits for the end of your thought, not a fixed silence), NVIDIA Nemotron 3.5 streaming ASR (40 languages) and
+  Kokoro or Supertonic 3 voices (English, Portuguese, Spanish). Idle it runs only the wake word (~3% of one core,
+  ~190 MB); the speech models load on the wake word while your words are buffered, and unload after ten quiet minutes.
+- **Brain:** Claude Haiku 5.5 (or Sonnet 5.5) through the Anthropic API with a persona you can edit
+  (`~/.config/atom-plasma/voice/persona.md`), your Claude Code memory, and notes it keeps when asked to remember.
+- **Needs** an Anthropic API key: `modules/voice/bin/atom-voice key` (stored encrypted with `systemd-creds`) or
+  `ant auth login`. The first start builds its own Python environment and downloads ~1.2 GB of models (pinned by
+  hash). `atom-voice status | ask "…" | say "…" | wake | stop` drive it from a terminal.
 
 ---
 

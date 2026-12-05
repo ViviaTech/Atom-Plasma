@@ -1,0 +1,39 @@
+{
+  "_comment": "Models the voice agent downloads into ~/.local/share/atom-plasma/voice/models (bin/atom-voice). Each is pinned by sha256; an archive unpacks to `dir`.",
+  "wake": {
+    "url": "https://github.com/livekit/livekit-wakeword/releases/download/v2.1.4/hey_jarvis.onnx",
+    "sha256": "8b554c50809888ac14f67fa21acc3bd85e58f5678ee4f2be5d0041f9a2e62843",
+    "file": "hey_jarvis.onnx",
+    "license": "Apache-2.0"
+  },
+  "vad": {
+    "url": "https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/silero_vad.onnx",
+    "sha256": "9e2449e1087496d8d4caba907f23e0bd3f78d91fa552479bb9c23ac09cbb1fd6",
+    "file": "silero_vad.onnx",
+    "license": "MIT"
+  },
+  "turn": {
+    "url": "https://huggingface.co/pipecat-ai/smart-turn-v3/resolve/f766f81d3cfdf7737ac64aad813d91bbfd56bf93/smart-turn-v3.2-cpu.onnx",
+    "sha256": "2bb026316b14a660486a75b1733cd3fbab8c2fd0314dc9af7be49f8cca967e4f",
+    "file": "smart-turn-v3.2-cpu.onnx",
+    "license": "BSD-2-Clause"
+  },
+  "stt": {
+    "url": "https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/sherpa-onnx-nemotron-3.5-asr-streaming-0.6b-320ms-int8-2026-06-11.tar.bz2",
+    "sha256": "5f311142337a5c161e92d49f7a3009d8607d3836f39d610bff5307c74d1d2c53",
+    "dir": "sherpa-onnx-nemotron-3.5-asr-streaming-0.6b-320ms-int8-2026-06-11",
+    "license": "OpenMDW-1.1"
+  },
+  "kokoro": {
+    "url": "https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/kokoro-multi-lang-v1_0.tar.bz2",
+    "sha256": "60703707bc05ccd48d60e1eb723f38b07d6e474795a0b6a588d7220400e0f7a4",
+    "dir": "kokoro-multi-lang-v1_0",
+    "license": "Apache-2.0"
+  },
+  "supertonic": {
+    "url": "https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/sherpa-onnx-supertonic-3-tts-int8-2026-05-11.tar.bz2",
+    "sha256": "82fa96f91c4ef8abaae3a14a3f4153facf88bed821d1f7331cec2700f432c427",
+    "dir": "sherpa-onnx-supertonic-3-tts-int8-2026-05-11",
+    "license": "MIT"
+  }
+}

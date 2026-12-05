@@ -1,0 +1,18 @@
+# Atom Plasma Voice Agent (modules/voice): listens for "hey Jarvis", talks through Claude, hands real work to
+# Claude Code. Runs outside plasmashell so it still answers when the shell has crashed. The first start sets
+# up its venv and models (~1 GB, logged to the journal).
+[Unit]
+Description=Atom Plasma Voice Agent
+PartOf=graphical-session.target
+After=graphical-session.target pipewire.service wireplumber.service pipewire-pulse.service
+
+[Service]
+ExecStart=/usr/bin/python3 %h/.config/plasma-rice/modules/voice/bin/atom-voice run
+Environment=PATH=%h/.local/bin:/usr/local/bin:/usr/bin
+Environment=PYTHONUNBUFFERED=1
+Restart=on-failure
+RestartSec=5
+TimeoutStartSec=infinity
+
+[Install]
+WantedBy=graphical-session.target
