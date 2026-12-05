@@ -13,6 +13,7 @@ import numpy as np
 import onnxruntime as ort
 
 from . import config
+from .text import words_after
 
 log = logging.getLogger("atomvoice.ears")
 RATE = 16000
@@ -135,6 +136,7 @@ class Stt:
             joiner=str(d / "joiner.int8.onnx"), num_threads=threads, sample_rate=RATE, feature_dim=128)
         self.language = language
         self.stream = None
+        self.last = ([], [])            # the last final result's tokens and their times
 
     def begin(self, preroll=None):
         self.stream = self.rec.create_stream()
@@ -147,8 +149,14 @@ class Stt:
         while self.rec.is_ready(self.stream):
             self.rec.decode_stream(self.stream)
 
-    def partial(self):
-        return self.rec.get_result(self.stream).strip() if self.stream else ""
+    def partial(self, after=None, name="Jarvis"):
+        """What it has heard so far (from `after` seconds into the stream, when given)."""
+        if not self.stream:
+            return ""
+        if after is None:
+            return self.rec.get_result(self.stream).strip()
+        r = self.rec.get_result_all(self.stream)
+        return words_after(r.tokens, r.timestamps, after, name)
 
     def finish(self):
         """The final transcript (feeds a little silence so the last chunk is decoded)."""
@@ -158,6 +166,11 @@ class Stt:
         self.stream.input_finished()
         while self.rec.is_ready(self.stream):
             self.rec.decode_stream(self.stream)
-        text = self.rec.get_result(self.stream).strip()
+        r = self.rec.get_result_all(self.stream)
+        self.last = (list(r.tokens), list(r.timestamps))
         self.stream = None
-        return text
+        return r.text.strip()
+
+    def text_after(self, t, name="Jarvis"):
+        """The last transcript without the words that began before `t` seconds (the wake phrase)."""
+        return words_after(*self.last, t, name)

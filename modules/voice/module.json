@@ -79,7 +79,7 @@
       "label": "Ask before acting",
       "type": "bool",
       "default": true,
-      "desc": "Before it restarts the shell or lets Claude Code change things, it asks and waits for a spoken yes."
+      "desc": "When it decides on its own to restart the shell, darken screens or have a subagent change things, it asks for a spoken yes first. Things you plainly asked for just happen."
     },
     {
       "key": "web_search",

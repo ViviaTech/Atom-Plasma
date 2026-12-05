@@ -1,12 +1,14 @@
-"""Claude Code jobs: the real work, run headless (`claude -p`) in the background with the user's own Claude Code
-setup (CLAUDE.md, notes, hooks, permissions), so it knows the machine and keeps its rules.
+"""Subagents: Claude Code run headless (`claude -p`) in the background with the user's own Claude Code setup
+(CLAUDE.md, notes, hooks, permissions), so they know the machine and keep its rules.
 
-    investigate   --permission-mode plan: reads and runs read-only checks, reports findings and a fix
-    fix           --permission-mode auto: Claude Code's classifier approves safe actions (the user's auto-mode
-                  rules apply); asked for by voice, so the agent gets a spoken yes first
+    quick   a lookup, or finding and running one command: always Haiku at medium effort, a few minutes at most
+    job     real work (debugging, building, editing, research): the model and effort the user asked for
 
-Each job's result is kept in ~/.local/state/rice/voice/jobs/<id>.json; when one ends, on_done(job) is called
-(the agent speaks its summary and shows a notification).
+    act=False   --permission-mode plan: reads and runs read-only checks, changes nothing
+    act=True    --permission-mode auto: Claude Code's classifier approves safe actions (the user's auto-mode rules)
+
+Each result is kept in ~/.local/state/rice/voice/jobs/<id>-<start>.json; when one ends, on_done(job) is called
+(the brain tells the user the outcome in a few words).
 """
 import itertools
 import json
@@ -22,17 +24,42 @@ from . import config
 
 log = logging.getLogger("atomvoice.jobs")
 
-BRIEF = """You were started by the user's voice assistant ({name}) while they are away from the keyboard (gaming,
-watching something, on the couch). Nobody can answer questions or permission prompts during this run: work on your
-own, and if you need the user (a sudo password, a decision, a risky step), stop and say exactly what is needed.
-{mode}
-End your final answer with one line that starts with "SPOKEN:" and holds a one or two sentence summary for the
-voice to read aloud: plain words, no markdown, paths or code."""
+BRIEF = """The user's voice assistant ({name}) started you for them. They're away from the keyboard (gaming,
+watching something, on the couch) and will hear only a few spoken words about the outcome. Nobody can answer
+questions or permission prompts during this run: work on your own, and if you need the user (a sudo password, a
+decision, a risky step), stop and say exactly what's needed.
+{mode}{where}
+End your final answer with one line starting with "SPOKEN:" that holds the outcome in as few words as possible,
+the way a terse assistant would say it: "477 executed.", "Your public IP is 85.12.3.4.", "The build passes now.",
+"Couldn't find command 477." Plain words only: no suggestions, next steps, markdown, paths or code."""
 MODE = {
-    "investigate": "This is an investigation: find out what is going on and what would fix it. Change nothing.",
-    "fix": "The user asked for this to be fixed and confirmed by voice. Fix it, check that it worked, and keep "
-           "every change small and reversible.",
+    False: "Look only: find the answer and report it. Change nothing.",
+    True: "Do what was asked, check that it worked, and keep any change small and reversible.",
 }
+# where a quick lookup looks first: things the user made or ran lately
+WHERE = """
+Things the user made recently (scripts, commands, aliases) may be in ~/.local/bin, ~/bin, the shell's rc files
+(aliases and functions), the shell history, and recent AI coding sessions: Claude Code (~/.claude/projects/*/
+*.jsonl), Gemini CLI (~/.gemini), Codex (~/.codex) and T3 Code (~/.t3, its `t3` CLI and its SQLite state). Be
+quick: this is a lookup, not a project."""
+MODELS = ("haiku", "sonnet", "opus", "fable")
+EFFORTS = ("auto", "low", "medium", "high", "xhigh", "max")
+TIMEOUT = {"quick": 5 * 60, "job": 2 * 60 * 60}
+
+
+def command(claude, job, name="Jarvis"):
+    """The `claude -p` command line for a job (quick ones always run Haiku at medium effort)."""
+    quick = job["size"] == "quick"
+    model = "haiku" if quick else job["model"] if job["model"] in MODELS else "sonnet"
+    effort = "medium" if quick else job["effort"]
+    cmd = [claude, "-p", job["task"], "--output-format", "json", "--model", model,
+           "--permission-mode", "auto" if job["act"] else "plan",
+           "--append-system-prompt",
+           BRIEF.format(name=name, mode=MODE[bool(job["act"])], where=WHERE if quick else ""),
+           "--name", f"voice: {job['title']}"]
+    if effort in EFFORTS and effort != "auto":
+        cmd += ["--effort", effort]
+    return cmd
 
 
 class Jobs:
@@ -44,27 +71,27 @@ class Jobs:
         self.lock = threading.Lock()
         (config.STATE / "jobs").mkdir(parents=True, exist_ok=True)
 
-    def start(self, title, task, mode):
+    def start(self, title, task, size="quick", act=False, model="haiku", effort="auto"):
         claude = shutil.which("claude") or str(config.HOME / ".local/bin/claude")
         jid = str(next(self.ids))
-        job = {"id": jid, "title": title, "task": task, "mode": mode, "status": "running", "started": time.time(),
-               "result": "", "spoken": "", "session": ""}
-        cmd = [claude, "-p", task, "--output-format", "json",
-               "--permission-mode", "plan" if mode == "investigate" else "auto",
-               "--append-system-prompt", BRIEF.format(name=self.name, mode=MODE[mode]),
-               "--name", f"voice: {title}"]
+        job = {"id": jid, "title": title, "task": task, "size": size, "act": bool(act), "status": "running",
+               "started": time.time(), "result": "", "spoken": "", "session": ""}
+        cmd = command(claude, job | {"model": model, "effort": effort}, self.name)
+        job["model"] = cmd[cmd.index("--model") + 1]
+        job["effort"] = cmd[cmd.index("--effort") + 1] if "--effort" in cmd else "auto"
         proc = subprocess.Popen(cmd, cwd=str(config.HOME), stdout=subprocess.PIPE, stderr=subprocess.PIPE,
                                 stdin=subprocess.DEVNULL, text=True, start_new_session=True)
         job["pid"] = proc.pid
         with self.lock:
             self.jobs[jid] = job
         threading.Thread(target=self._wait, args=(job, proc), name=f"job-{jid}", daemon=True).start()
-        log.info("job %s (%s) started: %s", jid, mode, title)
+        log.info("job %s (%s, %s, %s, %s) started: %s", jid, size, job["model"], job["effort"],
+                 "act" if act else "look", title)
         return job
 
     def _wait(self, job, proc):
         try:
-            out, err = proc.communicate(timeout=45 * 60)
+            out, err = proc.communicate(timeout=TIMEOUT.get(job["size"], TIMEOUT["job"]))
         except subprocess.TimeoutExpired:
             os.killpg(proc.pid, signal.SIGTERM)
             out, err = proc.communicate()
@@ -86,8 +113,7 @@ class Jobs:
             if line.strip().upper().startswith("SPOKEN:"):
                 spoken = line.split(":", 1)[1].strip()
                 break
-        job["spoken"] = spoken or (f"The job {job['title']} {job['status']}." if job["status"] != "done"
-                                   else f"The job {job['title']} is finished.")
+        job["spoken"] = spoken or f"{job['title']}: {job['status']}."
         job["ended"] = time.time()
         (config.STATE / "jobs" / f"{job['id']}-{int(job['started'])}.json").write_text(json.dumps(job, indent=1))
         log.info("job %s %s", job["id"], job["status"])
@@ -113,7 +139,8 @@ class Jobs:
         lines = []
         for j in jobs[-8:]:
             age = int((time.time() - j["started"]) / 60)
-            lines.append(f"#{j['id']} [{j['status']}, {j['mode']}, started {age} min ago] {j['title']}"
+            lines.append(f"#{j['id']} [{j['status']}, {j['size']} {j['model']}, {'act' if j['act'] else 'look'}, "
+                         f"started {age} min ago] {j['title']}"
                          + (f"\nresult: {j['result'][-1500:]}" if j["result"] else ""))
         return "\n\n".join(lines)
 

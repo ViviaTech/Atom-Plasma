@@ -4,6 +4,7 @@ line. Anything bigger goes to Claude Code (jobs.py)."""
 import base64
 import io
 import logging
+import re
 import subprocess
 import time
 from pathlib import Path
@@ -41,7 +42,8 @@ AREAS = {
         ("plasmashell", "systemctl --user status plasma-plasmashell.service --no-pager -n 8 2>&1 | head -20"),
         ("shell warnings, last 15 min",
          "journalctl --user -u plasma-plasmashell.service --since -15min -p warning --no-pager -q | tail -25"),
-        ("kwin errors, last 15 min", "journalctl --user --since -15min -p err --no-pager -q _COMM=kwin_wayland | tail -15"),
+        ("kwin errors, last 15 min",
+         "journalctl --user --since -15min -p err --no-pager -q _COMM=kwin_wayland | tail -15"),
         ("atom plasma doctor", f"python3 {RICE} doctor 2>&1 | grep -v '^ok' | tail -20"),
     ],
     "audio": [
@@ -153,6 +155,16 @@ def look_at_screen():
 
 
 # ---------------------------------------------------------------- the tool definitions the model sees
+USER_ASKED = {"type": "boolean",
+              "description": "true only when the user's own words plainly asked for this exact action; then nobody "
+                             "asks them to confirm. false when it's your idea or the transcript is unclear."}
+
+
+def question(desc):
+    """An action's description as a short spoken question: "Shall I restart the desktop shell?"."""
+    return f"Shall I {re.sub(r'\s*\([^)]*\)', '', desc).strip()}?"
+
+
 def _tool(name, desc, props, required):
     return {"name": name, "description": desc, "strict": True, "eager_input_streaming": True,
             "input_schema": {"type": "object", "properties": props, "required": required,
@@ -169,23 +181,34 @@ def definitions(web_search):
               {"area": {"type": "string", "enum": list(AREAS)}}, ["area"]),
         _tool("desktop_action",
               "Quick desktop controls: " + "; ".join(f"{k} = {v[0]}" for k, v in ACTIONS.items())
-              + ". The system asks the user to confirm restart_shell itself.",
-              {"action": {"type": "string", "enum": list(ACTIONS)}}, ["action"]),
+              + ". restart_shell needs a spoken yes unless the user plainly asked (the system asks).",
+              {"action": {"type": "string", "enum": list(ACTIONS)},
+               "user_asked": USER_ASKED},
+              ["action", "user_asked"]),
         _tool("look_at_screen",
               "Take a screenshot of the monitor the user is on and look at it. Use when they mention something on "
               "screen (an error, a window, a game).",
               {"question": {"type": "string", "description": "what to look for"}}, ["question"]),
         _tool("delegate",
-              "Hand a job to Claude Code, the full coding agent on this machine: it can read anything, run commands, "
-              "edit files, search the web, and knows the user's projects and rules. Use it for anything that needs "
-              "real investigation or a change. It runs in the background (minutes); you'll be told when it finishes. "
-              "mode investigate = read-only, it reports findings and a proposed fix; mode fix = it may change things "
-              "(the system asks the user to confirm first). Write the task as a clear, self-contained brief with "
-              "everything you know (symptoms, what the user said, what check_system showed).",
-              {"title": {"type": "string", "description": "3-6 words, spoken back to the user"},
+              "Start a subagent: Claude Code, the full agent on this machine. It can read anything, run commands, "
+              "edit files, search the web, and knows the user's projects, notes and rules. It runs in the background; "
+              "its result comes back to you when it finishes. "
+              "size quick = a lookup, or finding and running one command or script; always Haiku at medium effort, "
+              "done in seconds to a few minutes. size job = real work (debugging, building, editing code or configs, "
+              "research); runs the model and effort given. act false = look only, changes nothing; act true = it may "
+              "run commands and change things. Write the task as a self-contained brief with everything you know: "
+              "the user's words, names, numbers, any hint about where it is.",
+              {"title": {"type": "string",
+                         "description": "2-5 words, an action phrase: 'run command 477', 'fix the audio crackle'"},
                "task": {"type": "string"},
-               "mode": {"type": "string", "enum": ["investigate", "fix"]}},
-              ["title", "task", "mode"]),
+               "size": {"type": "string", "enum": ["quick", "job"]},
+               "act": {"type": "boolean"},
+               "model": {"type": "string", "enum": ["haiku", "sonnet", "opus", "fable"],
+                         "description": "for a job: the one the user named (quick always uses haiku)"},
+               "effort": {"type": "string", "enum": ["auto", "low", "medium", "high", "xhigh", "max"],
+                          "description": "for a job: the one the user named, else auto"},
+               "user_asked": USER_ASKED},
+              ["title", "task", "size", "act", "model", "effort", "user_asked"]),
         _tool("jobs",
               "The Claude Code jobs: list them (running and recent, with results), or cancel one by id.",
               {"action": {"type": "string", "enum": ["list", "cancel"]},

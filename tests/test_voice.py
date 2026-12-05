@@ -103,12 +103,73 @@ class Speech(unittest.TestCase):
 
 
 
+class WakeCut(unittest.TestCase):
+    """After a wake, the words spoken before it fired are the wake phrase (the recognizer's token times say which);
+    a name-like word timed just after it goes too."""
+
+    TOKENS = [" He", "y", " Ja", "r", "vi", "s", ",", " ", "act", "i", "va", "te", " the", " T", "V", " fo", "cu", "s"]
+    TIMES = [0.96, 0.96, 1.36, 1.44, 1.52, 1.60, 1.68, 1.76, 1.76, 1.84, 1.92, 2.00, 2.08, 2.16, 2.32, 2.56, 2.64, 2.72]
+
+    def test_words_before_the_wake_are_dropped(self):
+        self.assertEqual(text.words_after(self.TOKENS, self.TIMES, 1.7), "activate the TV focus")
+        self.assertEqual(text.words_after(self.TOKENS, self.TIMES, 0.0), "Hey Jarvis, activate the TV focus")
+
+    def test_a_late_wake_word_goes_too(self):
+        tokens = [" A", " Jar", "vis", " run", " c", "ustom", " command"]
+        times = [0.98, 1.04, 1.12, 1.6, 1.92, 2.0, 2.24]
+        self.assertEqual(text.words_after(tokens, times, 0.94), "run custom command")
+        self.assertEqual(text.words_after([" Paris", " weather"], [2.0, 2.3], 0.94), "Paris weather")  # (later)
+        for w in ("Hearvis", "Javiers", "Arvis", "hey"):
+            self.assertTrue(text.wakeish(w), w)
+        for w in ("activate", "run", "mute", "what"):
+            self.assertFalse(text.wakeish(w), w)
+
+
+class Subagents(unittest.TestCase):
+    """Lookups and running one command are always Haiku at medium effort; real jobs run the model asked for."""
+
+    def setUp(self):
+        from atomvoice import jobs, tools
+        self.jobs, self.tools = jobs, tools
+
+    def cmd(self, **job):
+        base = {"title": "run command 477", "task": "find and run 477", "size": "quick", "act": True,
+                "model": "opus", "effort": "max"}
+        cmd = self.jobs.command("claude", base | job)
+        flag = lambda f: cmd[cmd.index(f) + 1] if f in cmd else None  # noqa: E731
+        return cmd, flag
+
+    def test_quick_is_always_haiku_medium(self):
+        cmd, flag = self.cmd()
+        self.assertEqual((flag("--model"), flag("--effort"), flag("--permission-mode")), ("haiku", "medium", "auto"))
+        self.assertIn("~/.local/bin", flag("--append-system-prompt"))           # (where a lookup looks first)
+        self.assertEqual(self.cmd(act=False)[1]("--permission-mode"), "plan")
+
+    def test_jobs_run_the_model_asked_for(self):
+        _, flag = self.cmd(size="job", model="opus", effort="high")
+        self.assertEqual((flag("--model"), flag("--effort")), ("opus", "high"))
+        _, flag = self.cmd(size="job", model="fable", effort="auto")
+        self.assertEqual((flag("--model"), flag("--effort")), ("fable", None))  # (auto: Claude Code decides)
+        self.assertEqual(self.cmd(size="job", model="gpt")[1]("--model"), "sonnet")
+        self.assertNotIn("~/.local/bin", self.cmd(size="job")[1]("--append-system-prompt"))
+
+    def test_tool_schemas(self):
+        defs = {t["name"]: t for t in self.tools.definitions(False)}
+        delegate = defs["delegate"]["input_schema"]
+        self.assertEqual(set(delegate["required"]), {"title", "task", "size", "act", "model", "effort", "user_asked"})
+        self.assertEqual(delegate["properties"]["model"]["enum"], ["haiku", "sonnet", "opus", "fable"])
+        self.assertIn("user_asked", defs["desktop_action"]["input_schema"]["required"])
+        self.assertEqual(self.tools.question(self.tools.ACTIONS["restart_shell"][0]),
+                         "Shall I restart the desktop shell?")
+
+
 class Numbers(unittest.TestCase):
     """Kokoro's lexicon has no digits and Supertonic garbles them in Portuguese: every number becomes words."""
 
     def test_english(self):
         n = lambda t: norm.normalize(t, "en")  # noqa: E731
-        self.assertEqual(n("Your GPU is at 61°C, fan at 45%."), "Your GPU is at sixty one degrees, fan at forty five percent.")
+        self.assertEqual(n("Your GPU is at 61°C, fan at 45%."),
+                         "Your GPU is at sixty one degrees, fan at forty five percent.")
         self.assertEqual(n("It took 2.5 GB at 14:30, ~5-10 minutes."),
                          "It took two point five gigabytes at fourteen thirty, about five to ten minutes.")
         self.assertEqual(n("RTX 4060 at 2560x1440, in 2026, 1,234 files"),

@@ -58,6 +58,7 @@ class Agent:
         self.heavy = threading.Event()  # set while both are loaded
         self.loading = False
         self.backlog = None             # capture audio kept while the STT loads
+        self.cut_at = None              # stream time of the wake: earlier words are the wake phrase
         self.last_active = time.monotonic()
         self.mouth = Mouth(self.speaker)
         self.wake = Wake(float(self.cfg.get("wake_threshold") or 0.5))
@@ -163,7 +164,7 @@ class Agent:
         if self.cfg.get("chimes", True):
             chime(self.speaker, "listen")
         self.in_conversation = True
-        self.begin_capture("command", ONSET_S, preroll=True, skip=_frames(0.3))
+        self.begin_capture("command", ONSET_S, preroll=True, skip=_frames(0.3), cut=True)
 
     def new_cancel(self):
         """A fresh cancel flag for the next answer or announcement (an old one stays set, so a stale answer
@@ -244,13 +245,16 @@ class Agent:
         return True
 
     # ---------------------------------------------------------------- capturing an utterance
-    def begin_capture(self, purpose, onset_s, preroll=False, skip=0):
+    def begin_capture(self, purpose, onset_s, preroll=False, skip=0, cut=False):
+        """Listen for an utterance. preroll = start with the last 0.64 s (the words may have begun already);
+        cut = after a wake: words that began before this moment are the wake phrase, so they're dropped."""
         self.load_heavy()
         with self.lock:
             self.vad.reset()
             pre = np.concatenate(list(self.preroll)) if preroll and self.preroll else np.zeros(int(RATE * 0.4),
                                                                                                 np.float32)
             lead = np.concatenate([np.zeros(int(RATE * 0.3), np.float32), pre])   # (the STT drops words without it)
+            self.cut_at = len(lead) / RATE if cut and preroll else None
             self.backlog = [lead]
             self._stt_ready()
             self.utt = [pre]
@@ -304,7 +308,7 @@ class Agent:
         if (done or long) and not ready:
             return                               # (the STT is still loading: the audio waits in the backlog)
         if done or long:
-            if self.purpose == "command" and not strip_wake(self.stt.partial(), self.name) \
+            if self.purpose == "command" and not strip_wake(self.stt.partial(self.cut_at, self.name), self.name) \
                     and self.n < self.deadline and not long:
                 self.started = False             # only "hey Jarvis" so far: keep waiting for the request
                 self.voiced = 0
@@ -314,12 +318,13 @@ class Agent:
     def _end_capture(self):
         with self.lock:
             # (no speech started before the STT loaded: there's nothing to transcribe)
-            text = self.stt.finish() if self._stt_ready() else ""
+            full = self.stt.finish() if self._stt_ready() else ""
+            text = self.stt.text_after(self.cut_at, self.name) if full and self.cut_at else full
             self.backlog = None
             purpose, self.purpose = self.purpose, None
             self.mode = "busy"
         heard = strip_wake(text, self.name)
-        log.info("heard: %r", text)
+        log.info("heard: %r%s", text, f" (with the wake phrase: {full!r})" if full != text else "")
         self.heard = heard
         if purpose == "confirm":
             box = self.confirm_box
@@ -339,7 +344,8 @@ class Agent:
             was = self.in_conversation
             self.in_conversation = False
         self.wake.reset()
-        if was and not quiet and self.cfg.get("chimes", True):
+        waiting = any(j.get("size") == "quick" for j in self.jobs.running())   # ("one moment": more is coming)
+        if was and not quiet and not waiting and self.cfg.get("chimes", True):
             chime(self.speaker, "done")
         threading.Thread(target=lambda: (self.speaker.wait(5), self.ducker.restore()), daemon=True).start()
         self._set_state()
@@ -383,8 +389,7 @@ class Agent:
         if self.no_key:
             self._check_key()
         if self.no_key:
-            self.speak("I can hear you, but I have no Anthropic API key yet. Run atom-voice key in a terminal "
-                       "and I'll be ready.", cancel)
+            self.speak("I need an API key first. Run atom-voice key in a terminal.", cancel)
             out = {"end": True}
         else:
             out = self.brain.respond(text, cancel)
@@ -420,37 +425,50 @@ class Agent:
                 self.mode = "busy"
 
     def _job_done(self, job):
-        self.brain.notice(self.brain.summarize_job(job))
-        subprocess.run(["notify-send", "-a", "Voice Agent", "-i", "audio-input-microphone",
-                        f"Claude Code: {job['title']} ({job['status']})",
-                        job["spoken"] + "\n\nFull result: ~/.local/state/rice/voice/jobs/"],
-                       capture_output=True, timeout=5, check=False)
+        """A subagent finished: the brain tells the user the outcome in a few words (a quick lookup was announced
+        with "one moment", so it comes back without a chime or a notification)."""
+        quick = job.get("size") == "quick"
+        if not quick:
+            subprocess.run(["notify-send", "-a", "Voice Agent", "-i", "audio-input-microphone",
+                            f"Claude Code: {job['title']} ({job['status']})",
+                            job["spoken"] + "\n\nFull result: ~/.local/state/rice/voice/jobs/"],
+                           capture_output=True, timeout=5, check=False)
         cancel = self.new_cancel()
         with self.lock:
             was_idle = self.mode == "idle"
             self.mode = "busy"
+        self._set_state()
         if was_idle and self.cfg.get("duck", True):
             self.ducker.duck()
-        if self.cfg.get("chimes", True):
+        if not quick and self.cfg.get("chimes", True):
             chime(self.speaker, "job")
         self.mouth.spoken = []
-        self.speak(job["spoken"], cancel)
+        self.in_conversation = True              # (so a reply needs no wake word)
+        out = {"end": False}
+        try:
+            if self.no_key:
+                raise RuntimeError("no API key")
+            self.brain.spoken_this_turn = False
+            out = self.brain.job_finished(job, cancel)
+        except Exception as e:
+            log.warning("the brain couldn't report job %s: %s", job["id"], e)
+        if not self.brain.spoken_this_turn and not cancel.is_set():
+            self.speak(job["spoken"], cancel)    # (the subagent's own SPOKEN line)
         self.mouth.wait()
         if cancel.is_set():
             return
-        self.in_conversation = True              # (so "what did it find?" needs no wake word)
-        self._after_speaking(False)
+        self._after_speaking(out.get("end"))
 
     def _trouble(self, e):
         import anthropic
-        msg = "Something went wrong on my side."
+        msg = "Something went wrong."
         if isinstance(e, anthropic.AuthenticationError):
-            msg = "My API key was refused. Run atom-voice key to save a new one."
+            msg = "My API key was refused."
             self.no_key = True
         elif isinstance(e, anthropic.RateLimitError):
-            msg = "I'm being rate limited right now. Try again in a minute."
+            msg = "Rate limited. Try again in a minute."
         elif isinstance(e, anthropic.APIConnectionError):
-            msg = "I can't reach Anthropic. The internet connection may be down."
+            msg = "I can't reach Anthropic."
         elif isinstance(e, anthropic.APIStatusError) and "credit balance" in str(e).lower():
             msg = "The API account is out of credits."
         cancel = self.new_cancel()
