@@ -43,7 +43,9 @@ class Voice:
         import sherpa_onnx as so
         self.so = so
         self.engine, self.voice = voice_for(spec, language)
+        self.spec = spec
         self.language = language
+        self.foreign = None            # Kokoro speaks only English: a Supertonic voice for the other languages
         self.threads = threads
         t = time.monotonic()
         if self.engine == "kokoro":
@@ -81,8 +83,18 @@ class Voice:
                 lang="en-gb" if self.dialect == "gb" else "en-us"),
             num_threads=self.threads), max_num_sentences=1))
 
-    def synth(self, text):
-        text = normalize(text, self.language)
+    def render(self, text, language=None):
+        """`text` as sound, in `language` (else the voice's own): the samples and their rate."""
+        language = language or self.language
+        if self.engine == "kokoro" and language != "en":
+            if self.foreign is None:
+                self.foreign = Voice(self.spec, language, self.threads)
+            return self.foreign.render(text, language)
+        return self.synth(text, language), self.rate
+
+    def synth(self, text, language=None):
+        language = language or self.language
+        text = normalize(text, language)
         if self.engine == "kokoro":
             said = self.lex.prepare(text)               # (words it lacks: a stand-in it can say)
             if self.lex.save():                          # new words: reload once so they're said properly now
@@ -100,7 +112,7 @@ class Voice:
             g.sid = self.sid
             g.num_steps = 6
             g.speed = 1.05
-            g.extra["lang"] = self.language
+            g.extra["lang"] = language
             audio = self.tts.generate(text, g)
         x = np.asarray(audio.samples, np.float32)
         peak = float(np.abs(x).max()) if len(x) else 0.0
@@ -119,9 +131,9 @@ class Mouth:
         self.spoken = []             # what was actually handed to the speaker this turn
         threading.Thread(target=self._run, name="mouth", daemon=True).start()
 
-    def say(self, text):
+    def say(self, text, language=None):
         if text and text.strip():
-            self.q.put((self.gen, text.strip()))
+            self.q.put((self.gen, text.strip(), language))
 
     def stop(self):
         self.gen += 1
@@ -141,7 +153,7 @@ class Mouth:
 
     def _run(self):
         while True:
-            gen, text = self.q.get()
+            gen, text, language = self.q.get()
             if gen != self.gen:
                 continue
             self.working = True
@@ -153,10 +165,10 @@ class Mouth:
                 voice = self.voice           # (one reference: the agent may unload it meanwhile)
                 if voice is None or gen != self.gen:
                     continue
-                x = voice.synth(text)
+                x, rate = voice.render(text, language)
                 if gen == self.gen and len(x):
                     self.spoken.append(text)
-                    self.speaker.play(x, voice.rate, tag="speech")
+                    self.speaker.play(x, rate, tag="speech")
             except Exception as e:
                 log.warning("TTS failed on %r: %s", text[:60], e)
             finally:

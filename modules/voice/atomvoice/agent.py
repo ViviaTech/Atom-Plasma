@@ -32,7 +32,7 @@ from .claude_code import CodeBrain
 from .ears import Stt, Turn, Vad, Wake
 from .jobs import Jobs
 from .mouth import Mouth, Voice, voice_for
-from .text import is_yes, strip_wake
+from .text import guess_language, is_yes, strip_wake
 
 log = logging.getLogger("atomvoice")
 
@@ -41,6 +41,7 @@ FOLLOW_UP_S = 7.0
 ONSET_S = 6.0                       # after a wake: how long to wait for the first word
 MAX_UTTERANCE_S = 40.0
 UNLOAD_AFTER_S = 600.0              # quiet time before the big models are freed
+STATE_LOCK = threading.Lock()       # (state.json is written from several threads)
 
 
 def _frames(seconds):
@@ -81,6 +82,7 @@ class Agent:
         self.n = 0                      # frames heard
         self.heard = ""
         self.said = ""
+        self.heard_language = self.cfg.get("language") or "en"   # what they last spoke: the answers follow it
         self.muted = False
         self.no_key = False
         self.state_out = ""
@@ -202,7 +204,7 @@ class Agent:
         out = {}
 
         def stt():
-            out["stt"] = Stt(language=cfg.get("language") or "auto")
+            out["stt"] = Stt(language="auto")          # (it hears English, Spanish and Portuguese alike)
         try:
             th = threading.Thread(target=stt, daemon=True)
             th.start()                                   # (the two load side by side: ~2 s instead of ~3.5)
@@ -332,6 +334,7 @@ class Agent:
         heard = strip_wake(text, self.name)
         log.info("heard: %r%s", text, f" (with the wake phrase: {full!r})" if full != text else "")
         self.heard = heard
+        self.heard_language = guess_language(heard, self.heard_language)
         if purpose == "confirm":
             box = self.confirm_box
             if box:
@@ -363,7 +366,7 @@ class Agent:
         if not self.heavy.is_set():
             self.load_heavy()                    # (an announcement after a quiet spell: the mouth waits for it)
         self.said = text
-        self.mouth.say(text)
+        self.mouth.say(text, guess_language(text, self.heard_language))   # (it answers in the language it heard)
 
     def _worker(self):
         while True:
@@ -578,8 +581,6 @@ class Agent:
                 log.info("the new voice needs the %s model: restarting to download it", engine)
                 os._exit(75)                     # (systemd restarts the unit; the launcher downloads it)
             threading.Thread(target=self._swap_voice, daemon=True).start()
-        if old.get("language") != self.cfg.get("language") and self.stt is not None:
-            self.stt.language = self.cfg.get("language") or "auto"
         self.wake.threshold = float(self.cfg.get("wake_threshold") or 0.5)
         if old.get("engine") != self.cfg.get("engine"):
             brain, self.brain = self.brain, self._make_brain()
@@ -610,11 +611,15 @@ class Agent:
                "jobs": self.jobs.summary(),
                "ts": time.time()}
         text = json.dumps(doc)
-        if text != self.state_out:
-            self.state_out = text
-            tmp = config.RUNTIME / "state.json.tmp"
-            tmp.write_text(text)
-            tmp.replace(config.RUNTIME / "state.json")
+        with STATE_LOCK:
+            if text != self.state_out:
+                self.state_out = text
+                tmp = config.RUNTIME / "state.json.tmp"
+                try:
+                    tmp.write_text(text)
+                    tmp.replace(config.RUNTIME / "state.json")
+                except OSError as e:                     # (the bar's status only: never worth stopping for)
+                    log.warning("can't write state.json: %s", e)
         return doc
 
     def _write_state(self):

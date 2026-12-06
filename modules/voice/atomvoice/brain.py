@@ -34,7 +34,8 @@ CORE = """## How you speak
 - The transcript can have recognition mistakes (similar-sounding words, a stray "Jarvis"). Read it charitably. If
   you truly can't tell what they want, ask one short question ("Which file?").
 - Lines in square brackets come from the system (date, time, running jobs, finished jobs), never from the user.
-- Speak {language}.
+- Answer in the language they spoke to you in: English, Spanish or European Portuguese. When you can't tell,
+  {language}.
 
 ## How you work
 Work like Claude Code: understand what they actually want, use your tools, decide on your own, and finish the

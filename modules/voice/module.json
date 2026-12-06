@@ -32,10 +32,10 @@
     },
     {
       "key": "language",
-      "label": "Language",
+      "label": "Main language",
       "type": "choice",
       "default": "en",
-      "desc": "The language you speak and it answers in. Speech recognition understands all three; Portuguese and Spanish answers use a Supertonic voice.",
+      "desc": "Speak English, Spanish or Portuguese, whichever you like: it hears all three and answers in the one you used. This is the one it falls back on when it can't tell. Spanish and Portuguese answers use a Supertonic voice.",
       "options": [
         {"value": "en", "label": "English"},
         {"value": "pt", "label": "Português"},

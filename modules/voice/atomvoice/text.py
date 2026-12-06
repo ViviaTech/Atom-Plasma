@@ -115,3 +115,33 @@ def strip_wake(text, name="Jarvis"):
     if name and name.lower() != "jarvis":
         t = re.sub(rf"^\W*((hey|hi|ok(ay)?)\W+)?{re.escape(name)}\b\W*", "", t, count=1, flags=re.I)
     return t.strip()
+
+
+# the most common words of each language the voice speaks, and letters only one of them uses
+_WORDS = {
+    "en": set("the a an and or is are was were be been it it's its i i'm you you're your my me we our they he she "
+              "this that what which who how why where when do does did don't can can't could would will won't to of "
+              "in on at for with from not no yes just there here have has had about".split()),
+    "es": set("el la los las un una unos unas y o es son era fue que de del en por para con sin no sí se lo le les "
+              "me te mi tu su sus yo tú él ella nosotros ustedes usted esto esta este eso esa ese aquí allí qué cómo "
+              "dónde cuándo por qué porque pero muy más ya también hay está están estoy puedes puedo hacer tengo "
+              "tiene hola gracias bien ahora todo nada algo cuál quién".split()),
+    "pt": set("o a os as um uma uns umas e ou é são era foi que de do da dos das em no na nos nas por para com sem "
+              "não sim se lhe me te meu minha teu tua seu sua eu tu ele ela nós você vocês isto isso este esta esse "
+              "essa aqui ali o que como onde quando porque mas muito mais já também há está estão estou podes posso "
+              "fazer tenho tem olá obrigado obrigada bem agora tudo nada algo qual quem ao à".split()),
+}
+_LETTERS = {"es": "ñ¿¡", "pt": "ãõçâêô"}
+
+
+def guess_language(text, default="en"):
+    """Which of English, Spanish and Portuguese `text` is in ("en", "es", "pt"), or `default` when it can't tell
+    (a sentence too short or too mixed to say)."""
+    low = (text or "").lower()
+    words = re.findall(r"[a-zà-öø-ÿ']+", low)
+    score = {lang: sum(w in vocab for w in words) for lang, vocab in _WORDS.items()}
+    for lang, letters in _LETTERS.items():
+        score[lang] += 2 * sum(low.count(c) for c in letters)
+    best = max(score, key=score.get)
+    others = max(v for k, v in score.items() if k != best)
+    return best if score[best] > others and (score[best] >= 2 or others == 0) else default

@@ -301,7 +301,7 @@ class ClaudeCodeBrain(unittest.TestCase):
         self.assertEqual(self.flag(cmd, "--allowedTools"), "mcp__jarvis__*")
         rules = self.flag(cmd, "--append-system-prompt")
         self.assertIn("you are Jarvis", rules)
-        self.assertIn("Speak English.", rules)
+        self.assertIn("When you can't tell,\n  English.", rules)
         self.assertNotIn("{name}", rules)
         self.assertNotIn("<!--", rules)                       # (persona.md's comment for the user)
         names = {t["name"] for t in self.cc.tool_list()}
@@ -368,6 +368,26 @@ class ClaudeCodeBrain(unittest.TestCase):
 
 class Numbers(unittest.TestCase):
     """Kokoro's lexicon has no digits and Supertonic garbles them in Portuguese: every number becomes words."""
+
+    def test_language(self):
+        """Each sentence is spoken in its own language; one too short to tell keeps the language last heard."""
+        g = text.guess_language
+        self.assertEqual(g("¿Puedes entender español?"), "es")
+        self.assertEqual(g("No puedo encontrar ese comando."), "es")
+        self.assertEqual(g("Não consigo encontrar esse comando."), "pt")
+        self.assertEqual(g("Abre o Zen na televisão"), "pt")
+        self.assertEqual(g("Done, it's paused.", "es"), "en")
+        self.assertEqual(g("Canberra.", "es"), "es")
+
+    def test_kokoro_hands_other_languages_to_supertonic(self):
+        from unittest import mock
+        from atomvoice import mouth
+        v = object.__new__(mouth.Voice)
+        v.engine, v.language, v.spec, v.threads = "kokoro", "en", "kokoro:bm_george", 1
+        v.foreign = mock.Mock()
+        v.foreign.render.return_value = ([0.0], 44100)
+        self.assertEqual(v.render("Hola, ya está.", "es"), ([0.0], 44100))
+        v.foreign.render.assert_called_once_with("Hola, ya está.", "es")
 
     def test_paths(self):
         """A file path is said as the file's name: a whole path read aloud is noise."""
