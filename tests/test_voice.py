@@ -366,6 +366,92 @@ class ClaudeCodeBrain(unittest.TestCase):
         self.assertEqual((self.agent.mouth.spoken, out["end"]), (["Night."], True))
 
 
+class Pauses(unittest.TestCase):
+    """endpoint.py: when a spoken request is over. Frames are 80 ms; `run_turn` feeds speech probabilities, answers
+    every Smart Turn question with `score` and the transcript check with `words`, and returns (rule, pause, ep)
+    when the turn ends."""
+
+    def run_turn(self, probs, score, pause="patient", words="what's the weather"):
+        from atomvoice.endpoint import Endpoint
+        ep = Endpoint(pause)
+        for p in probs:
+            if ep.voice(p):
+                continue
+            if ep.wants_score():
+                ep.scored(score(ep.pause) if callable(score) else score)
+            rule = ep.done()
+            if rule and ep.needs_words(rule) and ep.words(words):
+                continue                                 # (as the agent: the transcript ends mid-sentence)
+            if rule:
+                return rule, round(ep.pause, 2), ep
+        return None, None, ep
+
+    def speech(self, s):
+        return [0.9] * round(s / 0.08)
+
+    def quiet(self, s):
+        return [0.05] * round(s / 0.08)
+
+    def test_patient_is_the_default(self):
+        man = json.loads((VOICE / "module.json").read_text())
+        opt = next(o for o in man["config"] if o["key"] == "pause")
+        self.assertEqual(opt["default"], "patient")
+        self.assertEqual([o["value"] for o in opt["options"]], ["patient", "normal", "snappy"])
+        from atomvoice import endpoint
+        self.assertEqual(set(endpoint.PAUSES), {"patient", "normal", "snappy"})
+        self.assertIs(endpoint.preset("nonsense"), endpoint.PAUSES["patient"])
+
+    def test_limits(self):
+        # unfinished: about 3 s; unsure: about 2 s; finished: not before 0.6 s of quiet, and only with a high score
+        rule, pause, _ = self.run_turn(self.speech(1) + self.quiet(5), 0.05)
+        self.assertEqual((rule, pause), ("unfinished", 3.04))
+        rule, pause, _ = self.run_turn(self.speech(1) + self.quiet(5), 0.3)
+        self.assertEqual((rule, pause), ("unsure", 2.0))
+        rule, pause, _ = self.run_turn(self.speech(1) + self.quiet(5), 0.9)
+        self.assertEqual(rule, "finished")
+        self.assertGreaterEqual(pause, 0.6)
+        self.assertLess(pause, 0.8)
+        rule, _, _ = self.run_turn(self.speech(1) + self.quiet(5), 0.55)   # (0.55 is only "unsure" when patient)
+        self.assertEqual(rule, "unsure")
+
+    def test_presets_are_ordered(self):
+        out = {}
+        for name in ("snappy", "normal", "patient"):
+            out[name] = [self.run_turn(self.speech(1) + self.quiet(5), s, name)[1] for s in (0.05, 0.3, 0.9)]
+        self.assertLess(out["snappy"], out["normal"])
+        self.assertLess(out["normal"], out["patient"])
+
+    def test_rescored_as_the_pause_grows(self):
+        # unsure at first, sure later: the later verdict ends it, without waiting the whole unsure limit
+        rule, pause, ep = self.run_turn(self.speech(1) + self.quiet(5), lambda t: 0.3 if t < 1.0 else 0.95)
+        self.assertEqual(rule, "finished")
+        self.assertLess(pause, 1.5)
+        self.assertGreater(len(ep.scores), 2)
+
+    def test_dangling_word_waits_longest(self):
+        rule, pause, ep = self.run_turn(self.speech(1) + self.quiet(5), 0.97, words="can you open the")
+        self.assertEqual((rule, pause), ("unfinished", 3.04))
+        self.assertTrue(ep.dangling)
+        from atomvoice.endpoint import sounds_unfinished
+        for done in ("turn off the lights.", "what's it for?", "por qué", "", "liga o ecrã"):
+            self.assertFalse(sounds_unfinished(done), done)
+        for open_ in ("open the", "and, um,", "quero ver a", "pon la"):
+            self.assertTrue(sounds_unfinished(open_), open_)
+
+    def test_resumed_word_resets_the_pause(self):
+        # a soft word (0.4: under the "on" line, over the "off" line) after 1.5 s of thought counts as talking
+        probs = self.speech(1) + self.quiet(1.5) + [0.4, 0.4, 0.4] + self.speech(0.5) + self.quiet(5)
+        rule, pause, ep = self.run_turn(probs, 0.3)
+        self.assertEqual((rule, pause), ("unsure", 2.0))      # measured from the resumed word, not the first stop
+        self.assertEqual(ep.resumes, 1)
+        # a lone soft blip in a pause is not a word
+        rule, pause, ep = self.run_turn(self.speech(1) + self.quiet(1) + [0.4] + self.quiet(5), 0.3)
+        self.assertEqual((rule, pause, ep.resumes), ("unsure", 2.0, 0))
+        # and once talking, a softer frame doesn't start a pause
+        rule, pause, _ = self.run_turn(self.speech(1) + [0.4] * 5 + self.quiet(5), 0.3)
+        self.assertEqual(pause, 2.0)
+
+
 class Numbers(unittest.TestCase):
     """Kokoro's lexicon has no digits and Supertonic garbles them in Portuguese: every number becomes words."""
 

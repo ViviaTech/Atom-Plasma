@@ -2,8 +2,11 @@
 
     idle        only the wake word model runs (about 1 ms per 80 ms of sound)
     capture     after "hey Jarvis" (or Meta+Alt+J, or in a follow-up window, or for a yes/no): speech is
-                transcribed as it comes; the turn ends when Smart Turn says the thought is complete
-    busy        Claude is answering; "hey Jarvis" interrupts, and so does talking when barge-in is on
+                transcribed as it comes; the turn ends when the pause rules say the thought is complete
+                (endpoint.py: Smart Turn's verdict, re-scored as the pause grows, and the `pause` setting)
+    busy        Claude is answering; "hey Jarvis" interrupts, and so does talking when barge-in is on. Right
+                after a request ends there's a short grace window: if the user goes on talking before the
+                answer starts, the answer is dropped and the rest is heard and joined to what came before
 
 After an answer it listens a few more seconds for a reply (follow-up), so a conversation needs the name once.
 Other apps are ducked from the wake until the conversation ends.
@@ -30,6 +33,8 @@ from .audio import FRAME, RATE, Ducker, Mic, Speaker, chime, pick_source, source
 from .brain import Brain
 from .claude_code import CodeBrain
 from .ears import Stt, Turn, Vad, Wake
+from .endpoint import VAD_ON, Endpoint
+from .endpoint import preset as pause_preset
 from .jobs import Jobs
 from .mouth import Mouth, Voice, voice_for
 from .text import guess_language, is_yes, strip_wake
@@ -83,6 +88,10 @@ class Agent:
         self.heard = ""
         self.said = ""
         self.heard_language = self.cfg.get("language") or "en"   # what they last spoke: the answers follow it
+        self.ep = None                  # capture: the pause rules for this utterance (endpoint.Endpoint)
+        self.carry = ""                 # capture: what was heard before a pause that wasn't the end after all
+        self.turn_seq = 0               # the request the worker may answer (a resumed request supersedes it)
+        self.grace = None               # busy: {"until", "seq", "text", "voiced"} right after a request ended
         self.muted = False
         self.no_key = False
         self.state_out = ""
@@ -150,6 +159,8 @@ class Agent:
             self.wake.reset()
             self.wake_up()
             return
+        if mode == "busy" and self.grace and self._grace_frame(frame):
+            return
         if mode == "busy" and self.cfg.get("barge_in") and self.speaker.busy():
             if self.vad.prob(frame) >= 0.6:
                 self.barge += 1
@@ -162,6 +173,25 @@ class Agent:
 
     barge = 0
 
+    def _grace_frame(self, frame):
+        """Just after a request ended: True when the user went on talking (the request is taken back up)."""
+        g = self.grace
+        if self.n >= g["until"] or self.speaker.busy() or self.mouth.busy():
+            self.grace = None                   # (once it speaks, the mic hears it: no more resuming)
+            return False
+        g["voiced"] = g["voiced"] + 1 if self.vad.prob(frame) >= VAD_ON else 0
+        if g["voiced"] < 2:
+            return False
+        with self.lock:
+            self.grace = None
+            if self.turn_seq != g["seq"] or self.mode != "busy":
+                return False
+            self.turn_seq += 1                  # (the worker drops the request if it hasn't begun on it)
+        log.info("the request went on after the pause: holding the answer")
+        self.interrupt()
+        self.begin_capture("command", ONSET_S, preroll=True, carry=g["text"])
+        return True
+
     def wake_up(self):
         """The wake word, Meta+Alt+J or `atom-voice wake`: stop whatever it's doing and listen."""
         self.load_heavy()
@@ -172,6 +202,7 @@ class Agent:
         if self.cfg.get("chimes", True):
             chime(self.speaker, "listen")
         self.in_conversation = True
+        self.grace = None
         self.begin_capture("command", ONSET_S, preroll=True, skip=_frames(0.3), cut=True)
 
     def new_cancel(self):
@@ -253,12 +284,16 @@ class Agent:
         return True
 
     # ---------------------------------------------------------------- capturing an utterance
-    def begin_capture(self, purpose, onset_s, preroll=False, skip=0, cut=False):
+    def begin_capture(self, purpose, onset_s, preroll=False, skip=0, cut=False, carry=""):
         """Listen for an utterance. preroll = start with the last 0.64 s (the words may have begun already);
-        cut = after a wake: words that began before this moment are the wake phrase, so they're dropped."""
+        cut = after a wake: words that began before this moment are the wake phrase, so they're dropped;
+        carry = the request so far, when the user went on talking after it seemed to end (they're mid-word)."""
         self.load_heavy()
         with self.lock:
-            self.vad.reset()
+            self.grace = None
+            self.carry = carry
+            if not carry:
+                self.vad.reset()
             pre = np.concatenate(list(self.preroll)) if preroll and self.preroll else np.zeros(int(RATE * 0.4),
                                                                                                 np.float32)
             lead = np.concatenate([np.zeros(int(RATE * 0.3), np.float32), pre])   # (the STT drops words without it)
@@ -267,14 +302,15 @@ class Agent:
             self._stt_ready()
             self.utt = [pre]
             self.purpose = purpose
-            self.started = False
+            self.started = bool(carry)
+            self.ep = Endpoint(self.cfg.get("pause")) if carry else None
             self.voiced = 0
             self.last_voice = self.n
             self.cap_start = self.n
             self.deadline = self.n + _frames(onset_s)
             self.skip_until = self.n + skip
-            self.turn_checked = False
-            self.turn_prob = 0.0
+            self.end_rule = None
+            self.final = None                   # (full, text): the transcript, when it was finished early
             self.mode = "capture"
         self._set_state()
 
@@ -295,44 +331,69 @@ class Agent:
         if self.n < self.skip_until:
             p = 0.0
         if not self.started:
-            self.voiced = self.voiced + 1 if p >= 0.5 else 0
+            self.voiced = self.voiced + 1 if p >= VAD_ON else 0
             if self.voiced >= 2:
                 self.started = True
                 self.last_voice = self.n
-                self.turn_checked = False
+                self.ep = Endpoint(self.cfg.get("pause"))
             elif self.n >= self.deadline:
+                self.end_rule = "no speech"
                 self._end_capture()
             return
-        if p >= 0.5:
+        ep = self.ep
+        if ep.voice(p):
             self.last_voice = self.n
-            self.turn_checked = False
             return
-        silence = (self.n - self.last_voice) * F
         long = (self.n - self.cap_start) * F > MAX_UTTERANCE_S
-        if silence >= 0.24 and not self.turn_checked:
-            self.turn_checked = True
-            self.turn_prob = self.turn.done_prob(np.concatenate(self.utt))
-        done = (self.turn_checked and self.turn_prob >= 0.5) or silence >= (1.0 if self.turn_prob >= 0.15 else 1.8)
-        if (done or long) and not ready:
+        if ep.wants_score():                     # (Smart Turn's verdict, again every 0.4 s while the pause grows)
+            ep.scored(self.turn.done_prob(np.concatenate(self.utt)))
+        rule = ep.done() or ("max length" if long else None)
+        if rule is None:
+            return
+        if not ready:
             return                               # (the STT is still loading: the audio waits in the backlog)
-        if done or long:
-            if self.purpose == "command" and not strip_wake(self.stt.partial(self.cut_at, self.name), self.name) \
-                    and self.n < self.deadline and not long:
-                self.started = False             # only "hey Jarvis" so far: keep waiting for the request
-                self.voiced = 0
-                return
-            self._end_capture()
+        if self.purpose == "command" and not self.carry and rule != "max length" and self.n < self.deadline \
+                and not strip_wake(self.stt.partial(self.cut_at, self.name), self.name):
+            self.started = False                 # only "hey Jarvis" so far: keep waiting for the request
+            self.voiced = 0
+            return
+        if self.purpose == "command" and rule != "max length" and ep.needs_words(rule) and self._dangling():
+            return                               # ("open the..." sounded finished: wait the unfinished limit)
+        self.end_rule = rule
+        self._end_capture()
+
+    def _dangling(self):
+        """Under the lock, a turn about to end: finish the transcript and look at its last word. When it dangles,
+        the words go to `carry` and a fresh stream listens on (True); else they wait in `final` (False)."""
+        full = self.stt.finish()
+        text = self.stt.text_after(self.cut_at, self.name) if full and self.cut_at else full
+        if not self.ep.words(strip_wake(text, self.name)):
+            self.final = (full, text)
+            return False
+        log.info("heard so far: %r (it ends mid-sentence: listening on)", text)
+        self.carry = f"{self.carry} {strip_wake(text, self.name)}".strip()
+        self.cut_at = None
+        self.stt.begin(np.zeros(int(RATE * 0.3), np.float32))
+        return True
 
     def _end_capture(self):
         with self.lock:
             # (no speech started before the STT loaded: there's nothing to transcribe)
-            full = self.stt.finish() if self._stt_ready() else ""
-            text = self.stt.text_after(self.cut_at, self.name) if full and self.cut_at else full
+            if self.final:
+                full, text = self.final
+            else:
+                full = self.stt.finish() if self._stt_ready() else ""
+                text = self.stt.text_after(self.cut_at, self.name) if full and self.cut_at else full
+            self.final = None
             self.backlog = None
             purpose, self.purpose = self.purpose, None
             self.mode = "busy"
         heard = strip_wake(text, self.name)
         log.info("heard: %r%s", text, f" (with the wake phrase: {full!r})" if full != text else "")
+        carry, self.carry = self.carry, ""
+        if carry:
+            heard = f"{carry} {heard}".strip() if heard else carry   # (a cough after the pause: the request stands)
+        self._log_turn(purpose, heard, carry)
         self.heard = heard
         self.heard_language = guess_language(heard, self.heard_language)
         if purpose == "confirm":
@@ -343,8 +404,28 @@ class Agent:
         if not heard or len(heard) < 2:
             self.end_conversation()
             return
-        self.inbox.put(("utterance", heard, None))
+        with self.lock:
+            self.turn_seq += 1
+            seq = self.turn_seq
+            grace = pause_preset(self.cfg.get("pause"))["grace"]
+            self.grace = {"until": self.n + _frames(grace), "seq": seq, "text": heard, "voiced": 0}
+        self.inbox.put(("utterance", heard, None, seq))
         self._set_state()
+
+    def _log_turn(self, purpose, heard, carry):
+        """One line per utterance: which rule ended it, after what pause, what Smart Turn said, and its length."""
+        ep, self.ep = self.ep, None
+        rule = self.end_rule or "stopped"
+        if ep is None:
+            log.info("turn (%s): ended by %s; request %d words, %.1fs of audio", purpose, rule, len(heard.split()),
+                     len(self.utt) * F)
+            return
+        score = "-" if ep.score is None else f"{ep.score:.2f}"
+        log.info("turn (%s, %s pauses): ended by %s after a %.2fs pause; smart turn %s (all %s)%s; pauses talked "
+                 "through: %d; request %d words, %d chars, %.1fs of audio%s", purpose, ep.name, rule, ep.pause,
+                 score, ep.scores, ", ends on a dangling word" if ep.dangling else "", ep.resumes,
+                 len(heard.split()), len(heard), len(self.utt) * F,
+                 f"; joined to the {len(carry.split())} words before a pause" if carry else "")
 
     def end_conversation(self, quiet=False):
         with self.lock:
@@ -380,7 +461,7 @@ class Agent:
                 continue
             try:
                 if kind == "utterance":
-                    self._answer(item[1], item[2])
+                    self._answer(item[1], item[2], item[3] if len(item) > 3 else None)
                 elif kind == "announce":
                     self._announce(item[1])
                 elif kind == "job":
@@ -391,11 +472,13 @@ class Agent:
                 log.exception("worker: %s", e)
                 self._trouble(e)
 
-    def _answer(self, text, reply):
-        cancel = self.new_cancel()
-        self.mouth.spoken = []
+    def _answer(self, text, reply, seq=None):
         with self.lock:
+            if seq is not None and seq != self.turn_seq:
+                return                          # (they went on talking: the longer request comes next)
+            cancel = self.new_cancel()
             self.mode = "busy"
+        self.mouth.spoken = []
         self._set_state()
         if self.no_key:
             self._check_key()
