@@ -102,9 +102,12 @@ class Agent:
             now = time.monotonic()
             if now - last_check > 2:
                 last_check = now
-                self._maybe_reload()
-                self._maybe_unload(now)
-                self._write_state()
+                try:                            # housekeeping: a bug here must not take the agent down
+                    self._maybe_reload()
+                    self._maybe_unload(now)
+                    self._write_state()
+                except Exception:
+                    log.exception("housekeeping failed")
             if frame is None:
                 continue
             self.n += 1
@@ -560,7 +563,7 @@ class Agent:
         doc = {"state": state, "mic": self.mic.source or extra.get("mic", "none"), "muted": self.muted,
                "no_key": self.no_key, "models": "loaded" if self.heavy.is_set() else
                "loading" if self.loading else "unloaded", "heard": self.heard, "said": self.said,
-               "jobs": [{k: j[k] for k in ("id", "title", "mode", "status")} for j in self.jobs.jobs.values()][-6:],
+               "jobs": self.jobs.summary(),
                "ts": time.time()}
         text = json.dumps(doc)
         if text != self.state_out:

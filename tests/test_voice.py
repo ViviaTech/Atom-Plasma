@@ -153,6 +153,30 @@ class Subagents(unittest.TestCase):
         self.assertEqual(self.cmd(size="job", model="gpt")[1]("--model"), "sonnet")
         self.assertNotIn("~/.local/bin", self.cmd(size="job")[1]("--append-system-prompt"))
 
+    def test_job_lifecycle(self):
+        """A job from start to its spoken outcome, with a stand-in `claude` (the agent's state file lists jobs)."""
+        import threading
+        from unittest import mock
+        from atomvoice import config
+        with tempfile.TemporaryDirectory() as d:
+            out, fake = Path(d) / "out.json", Path(d) / "claude"
+            out.write_text(json.dumps({"result": "Found it.\nSPOKEN: 477 executed.", "session_id": "s1",
+                                       "is_error": False}))
+            fake.write_text(f"#!/bin/sh\nsleep 0.3\ncat '{out}'\n")
+            fake.chmod(0o755)
+            done = threading.Event()
+            with mock.patch.object(config, "STATE", Path(d)), mock.patch.object(self.jobs.shutil, "which",
+                                                                                 return_value=str(fake)):
+                js = self.jobs.Jobs(lambda job: done.set())
+                job = js.start("run command 477", "find and run 477", size="quick", act=True, model="opus")
+                self.assertEqual(js.summary(), [{"id": "1", "title": "run command 477", "size": "quick",
+                                                 "model": "haiku", "act": True, "status": "running"}])
+                self.assertTrue(done.wait(10))
+            self.assertEqual((job["status"], job["spoken"], job["session"]), ("done", "477 executed.", "s1"))
+            self.assertEqual(js.summary()[0]["status"], "done")
+            self.assertIn("quick haiku, act", js.listing())
+            self.assertEqual(len(list((Path(d) / "jobs").glob("1-*.json"))), 1)
+
     def test_tool_schemas(self):
         defs = {t["name"]: t for t in self.tools.definitions(False)}
         delegate = defs["delegate"]["input_schema"]

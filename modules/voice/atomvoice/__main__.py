@@ -1,5 +1,6 @@
 """python -m atomvoice run: the voice agent (started by bin/atom-voice inside its venv)."""
 import logging
+import os
 import signal
 import sys
 
@@ -12,7 +13,14 @@ def main():
         raise SystemExit("usage: python -m atomvoice run (normally started by bin/atom-voice)")
     signal.signal(signal.SIGTERM, lambda *_: sys.exit(0))
     from .agent import Agent
-    Agent().run()
+    try:
+        Agent().run()
+    except Exception:
+        # leave at once: a normal interpreter exit while the audio and ONNX threads still run native code can
+        # corrupt the heap and dump core; systemd restarts the agent
+        logging.getLogger("atomvoice").exception("the agent stopped")
+        logging.shutdown()
+        os._exit(1)
 
 
 if __name__ == "__main__":

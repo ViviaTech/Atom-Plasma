@@ -144,6 +144,12 @@ class Jobs:
                          + (f"\nresult: {j['result'][-1500:]}" if j["result"] else ""))
         return "\n\n".join(lines)
 
+    def summary(self):
+        """The latest jobs, as state.json shows them."""
+        with self.lock:
+            jobs = list(self.jobs.values())[-6:]
+        return [{k: j.get(k) for k in ("id", "title", "size", "model", "act", "status")} for j in jobs]
+
     def running(self):
         with self.lock:
             return [j for j in self.jobs.values() if j["status"] == "running"]
