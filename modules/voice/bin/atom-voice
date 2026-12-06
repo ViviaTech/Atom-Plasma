@@ -4,7 +4,7 @@
     atom-voice run              the service's entry: set up the venv and models if needed, then start the agent
     atom-voice setup            the same setup, in a terminal with progress, without starting the agent
     atom-voice key [--remove]   store your Anthropic API key, encrypted for this user on this machine
-    atom-voice wake             talk now, as if you had said "hey Jarvis" (bound to Meta+Alt+J)
+    atom-voice wake             talk now, as if you had called it (bound to Meta+Alt+J)
     atom-voice stop             make it stop talking and stop listening
     atom-voice ask "text"       ask by text; it answers out loud
     atom-voice say "text"       speak a text as is (a voice test)
@@ -153,7 +153,8 @@ def fetch_model(name):
 
 
 def needed_models(cfg):
-    return ["wake", "vad", "turn", "stt", tts_model(cfg)]
+    named = str(cfg.get("name") or "Jarvis").strip().lower() not in ("", "jarvis")   # (any other name: the spotter)
+    return ["wake"] + (["kws"] if named else []) + ["vad", "turn", "stt", tts_model(cfg)]
 
 
 def models_ok(cfg):

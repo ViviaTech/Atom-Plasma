@@ -90,16 +90,35 @@ def wakeish(word, name="Jarvis"):
     return bool(w) and (w in _GREETING or difflib.SequenceMatcher(None, w, name.lower()).ratio() >= 0.6)
 
 
-def words_after(tokens, timestamps, t, name="Jarvis", slack=0.3):
+def _like_name(said, name):
+    said, name = re.sub(r"\W", "", said).lower(), re.sub(r"\W", "", name).lower()
+    return len(said) >= 3 and difflib.SequenceMatcher(None, said, name).ratio() >= 0.7
+
+
+def words_after(tokens, timestamps, t, name="Jarvis", slack=0.3, named=False):
     """The transcript from the streaming recognizer's tokens (" He", "y", " Ja", "r", ...), keeping only the words
     that began at or after `t` seconds (the wake). Words just after it that sound like the wake phrase go too:
-    the recognizer sometimes times a word a little late."""
+    the recognizer sometimes times a word a little late.
+    named: the keyword spotter woke it, which hears a name a moment AFTER it was said, so the request may have
+    begun before `t`: the cut goes right after the last word before `t` that sounds like the name (or two words
+    heard for it: "New Trino"), else 0.8 s before `t`."""
     words = []
     for tok, ts in zip(tokens, timestamps):
         if tok.startswith(" ") or not words:
             words.append([ts, tok])
         else:
             words[-1][1] += tok
+    if named:
+        cut = None
+        for i, (ts, w) in enumerate(words):
+            if ts >= t:
+                break
+            if _like_name(w, name):
+                cut = i + 1
+            elif i + 1 < len(words) and _like_name(w + words[i + 1][1], name):
+                cut = i + 2
+        kept = words[cut:] if cut is not None else [x for x in words if x[0] >= t - 0.8]
+        return "".join(w for _, w in kept if w.strip()).strip()
     kept = [(ts, w) for ts, w in words if ts >= t and w.strip()]
     while kept and kept[0][0] < t + slack and wakeish(kept[0][1], name):
         kept.pop(0)
@@ -110,11 +129,68 @@ _WAKE = re.compile(r"^\W*((hey|hi|ok(ay)?|oi|ei)\W+)?(jarvis|j\.?a\.?r\.?v\.?i\.
 
 
 def strip_wake(text, name="Jarvis"):
-    """The transcript without the wake phrase at its start ("Hey Jarvis, what's ..." -> "what's ...")."""
+    """The transcript without the wake phrase at its start ("Hey Jarvis, what's ..." -> "what's ..."). Any other
+    name goes too, with or without a greeting, also as the recognizer splits or bends it ("New Trino", "Neutrina")."""
     t = _WAKE.sub("", text or "", count=1)
     if name and name.lower() != "jarvis":
         t = re.sub(rf"^\W*((hey|hi|ok(ay)?)\W+)?{re.escape(name)}\b\W*", "", t, count=1, flags=re.I)
+        words = re.findall(r"\S+", t)
+        lead = 1 if words and re.sub(r"\W", "", words[0]).lower() in _GREETING else 0
+        target = re.sub(r"\W", "", name).lower()
+        for n in (1, 2):                                 # (or two words heard for one name: "new trino")
+            said = "".join(re.sub(r"\W", "", w).lower() for w in words[lead:lead + n])
+            if len(words) >= lead + n and said and difflib.SequenceMatcher(None, said, target).ratio() >= 0.75:
+                t = " ".join(words[lead + n:])
+                break
     return t.strip()
+
+
+# ---------------------------------------------------------------- a name as the keyword spotter's wake word
+def pronounce(word, lexicon, depth=0):
+    """`word`'s pronunciation in ARPAbet phones from `lexicon` (WORD -> "N UW0 T R IY1 N OW0"); a word it lacks
+    is built from dictionary words it's made of ("SKYNETBOT" = SKY + NET + BOT). None when it can't be."""
+    w = re.sub(r"[^A-Za-z']", "", word).upper()
+    if w in lexicon:
+        return lexicon[w]
+    if depth < 3:
+        for i in range(len(w) - 2, 1, -1):              # (the longest known first part; no single letters)
+            rest = lexicon.get(w[:i]) and pronounce(w[i:], lexicon, depth + 1)
+            if rest and len(w) - i >= 2:
+                return f"{lexicon[w[:i]]} {rest}"
+    return None
+
+
+def phone_variants(phones):
+    """A pronunciation plus the close ones people say: the first unstressed vowel stressed (names get leaned on),
+    and "nyoo" for "noo" after N/T/D/S (British)."""
+    ps = phones.split()
+    out = [ps]
+    for i, p in enumerate(ps):
+        if p[-1] == "0":
+            out.append(ps[:i] + [p[:-1] + "1"] + ps[i + 1:])
+            break
+    for v in list(out):
+        if len(v) > 1 and v[0] in ("N", "T", "D", "S") and v[1].startswith("UW"):
+            out.append(v[:1] + ["Y"] + v[1:])
+    seen = []
+    for v in out:
+        if " ".join(v) not in seen:
+            seen.append(" ".join(v))
+    return seen
+
+
+def keyword_lines(name, lexicon, most=8):
+    """The keyword spotter's lines for `name` (each a way to say it in phones, all labelled with the name); empty
+    when a word of it can't be pronounced."""
+    words = re.findall(r"[A-Za-z']+", name)
+    prons = [pronounce(w, lexicon) for w in words]
+    if not words or not all(prons):
+        return []
+    combos = [[]]
+    for pron in prons:
+        combos = [c + [v] for c in combos for v in phone_variants(pron)][:most]
+    label = re.sub(r"[^A-Za-z]", "_", name).upper()
+    return [" ".join(c) + f" @{label}" for c in combos]
 
 
 # the most common words of each language the voice speaks, and letters only one of them uses

@@ -366,6 +366,38 @@ class ClaudeCodeBrain(unittest.TestCase):
         self.assertEqual((self.agent.mouth.spoken, out["end"]), (["Night."], True))
 
 
+class WakeName(unittest.TestCase):
+    """Any name but Jarvis wakes it on its own through the keyword spotter: its spellings, word pieces, and the
+    name cut from the transcript however the recognizer wrote it."""
+
+    def test_name_cut_with_or_without_hey(self):
+        for said in ("Neutrino, what time is it?", "Hey Neutrino what time is it?", "Okay, Neutrino, what time is it?",
+                     "New Trino, what time is it?", "Neutrina, what time is it?"):
+            self.assertEqual(text.strip_wake(said, "Neutrino"), "what time is it?", said)
+        self.assertEqual(text.strip_wake("Neutrino", "Neutrino"), "")
+        for kept in ("Nutrition facts, please.", "New tab please.", "Open the browser."):
+            self.assertEqual(text.strip_wake(kept, "Neutrino"), kept)
+
+    def test_pronunciations(self):
+        lex = {"NEUTRINO": "N UW0 T R IY1 N OW0", "SKY": "S K AY1", "NET": "N EH1 T", "MISTER": "M IH1 S T ER0",
+               "ROBOT": "R OW1 B AA2 T", "A": "EY1", "B": "B IY1"}
+        lines = text.keyword_lines("Neutrino", lex)
+        self.assertEqual(lines[0], "N UW0 T R IY1 N OW0 @NEUTRINO")
+        self.assertIn("N UW1 T R IY1 N OW0 @NEUTRINO", lines)          # (leaned on)
+        self.assertIn("N Y UW0 T R IY1 N OW0 @NEUTRINO", lines)        # (British "nyoo")
+        self.assertEqual(text.pronounce("skynet", lex), "S K AY1 N EH1 T")   # (built from words it's made of)
+        self.assertIsNone(text.pronounce("ab", lex))                     # (never from single letters)
+        self.assertEqual(text.keyword_lines("Mister Robot", lex)[0], "M IH1 S T ER0 R OW1 B AA2 T @MISTER_ROBOT")
+        self.assertEqual(text.keyword_lines("Zxq", lex), [])
+        self.assertLessEqual(len(text.keyword_lines("Neutrino Neutrino Neutrino", lex)), 8)
+
+    def test_launcher_fetches_the_spotter_only_for_other_names(self):
+        self.assertNotIn("kws", cli.needed_models({"name": "Jarvis", "voice": "supertonic:5"}))
+        self.assertIn("kws", cli.needed_models({"name": "Neutrino", "voice": "supertonic:5"}))
+        spec = json.loads((VOICE / "models.json").read_text())["kws"]
+        self.assertEqual(len(spec["sha256"]), 64)
+
+
 class Pauses(unittest.TestCase):
     """endpoint.py: when a spoken request is over. Frames are 80 ms; `run_turn` feeds speech probabilities, answers
     every Smart Turn question with `score` and the transcript check with `words`, and returns (rule, pause, ep)

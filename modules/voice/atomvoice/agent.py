@@ -1,7 +1,7 @@
 """The voice agent: one loop hears (wake word, then an utterance), one worker thinks and speaks.
 
     idle        only the wake word model runs (about 1 ms per 80 ms of sound)
-    capture     after "hey Jarvis" (or Meta+Alt+J, or in a follow-up window, or for a yes/no): speech is
+    capture     after its name ("hey Jarvis", or any other name said on its own) (or Meta+Alt+J, or in a follow-up window, or for a yes/no): speech is
                 transcribed as it comes; the turn ends when the pause rules say the thought is complete
                 (endpoint.py: Smart Turn's verdict, re-scored as the pause grows, and the `pause` setting)
     busy        Claude is answering; "hey Jarvis" interrupts, and so does talking when barge-in is on. Right
@@ -32,7 +32,7 @@ from . import config
 from .audio import FRAME, RATE, Ducker, Mic, Speaker, chime, pick_source, source_muted
 from .brain import Brain
 from .claude_code import CodeBrain
-from .ears import Stt, Turn, Vad, Wake
+from .ears import Spotter, Stt, Turn, Vad, Wake
 from .endpoint import VAD_ON, Endpoint
 from .endpoint import preset as pause_preset
 from .jobs import Jobs
@@ -66,9 +66,10 @@ class Agent:
         self.loading = False
         self.backlog = None             # capture audio kept while the STT loads
         self.cut_at = None              # stream time of the wake: earlier words are the wake phrase
+        self.cut_named = False          # (the spotter woke it, late: the cut goes after the name instead)
         self.last_active = time.monotonic()
         self.mouth = Mouth(self.speaker)
-        self.wake = Wake(float(self.cfg.get("wake_threshold") or 0.5))
+        self.wake = self._make_wake()
         self.vad = Vad()
         self.turn = Turn()
         self.jobs = Jobs(self.on_job_done, self.name)
@@ -83,7 +84,7 @@ class Agent:
         self.want_end = False
         self.confirm_box = None
         self.inbox = queue.Queue()
-        self.preroll = collections.deque(maxlen=_frames(0.64))
+        self.preroll = collections.deque(maxlen=_frames(2.0))
         self.n = 0                      # frames heard
         self.heard = ""
         self.said = ""
@@ -155,6 +156,8 @@ class Agent:
         """idle or busy: the wake word, and barge-in while speaking."""
         score = self.wake.score(frame)
         if score >= self.wake.threshold:
+            if mode == "busy" and self.speaker.busy() and self._saying_name():
+                return                                  # (it heard itself say its own name)
             log.info("wake word (%.2f)", score)
             self.wake.reset()
             self.wake_up()
@@ -172,6 +175,18 @@ class Agent:
                 self.barge = 0
 
     barge = 0
+
+    def _make_wake(self):
+        """"hey Jarvis" has a trained model; any other name is heard on its own by the keyword spotter."""
+        sensitivity = float(self.cfg.get("wake_threshold") or 0.5)
+        if self.name.strip().lower() == "jarvis":
+            return Wake(sensitivity)
+        return Spotter(self.name, sensitivity)
+
+    def _saying_name(self):
+        """True while what it's saying (its last two sentences) has its own name in it."""
+        said = " ".join(self.mouth.spoken[-2:]).lower()
+        return self.name.lower() in said
 
     def _grace_frame(self, frame):
         """Just after a request ended: True when the user went on talking (the request is taken back up)."""
@@ -203,7 +218,10 @@ class Agent:
             chime(self.speaker, "listen")
         self.in_conversation = True
         self.grace = None
-        self.begin_capture("command", ONSET_S, preroll=True, skip=_frames(0.3), cut=True)
+        if isinstance(self.wake, Spotter):   # (it hears the name ~0.7 s late: the request may have begun)
+            self.begin_capture("command", ONSET_S, preroll=True, cut=True, preroll_s=2.0, named=True)
+        else:
+            self.begin_capture("command", ONSET_S, preroll=True, skip=_frames(0.3), cut=True)
 
     def new_cancel(self):
         """A fresh cancel flag for the next answer or announcement (an old one stays set, so a stale answer
@@ -284,9 +302,11 @@ class Agent:
         return True
 
     # ---------------------------------------------------------------- capturing an utterance
-    def begin_capture(self, purpose, onset_s, preroll=False, skip=0, cut=False, carry=""):
-        """Listen for an utterance. preroll = start with the last 0.64 s (the words may have begun already);
-        cut = after a wake: words that began before this moment are the wake phrase, so they're dropped;
+    def begin_capture(self, purpose, onset_s, preroll=False, skip=0, cut=False, carry="", preroll_s=0.64,
+                      named=False):
+        """Listen for an utterance. preroll = start with the last `preroll_s` (the words may have begun already);
+        cut = after a wake: words that began before this moment are the wake phrase, so they're dropped (named:
+        everything up to the name is);
         carry = the request so far, when the user went on talking after it seemed to end (they're mid-word)."""
         self.load_heavy()
         with self.lock:
@@ -294,10 +314,11 @@ class Agent:
             self.carry = carry
             if not carry:
                 self.vad.reset()
-            pre = np.concatenate(list(self.preroll)) if preroll and self.preroll else np.zeros(int(RATE * 0.4),
+            pre = np.concatenate(list(self.preroll)[-_frames(preroll_s):]) if preroll and self.preroll else np.zeros(int(RATE * 0.4),
                                                                                                 np.float32)
             lead = np.concatenate([np.zeros(int(RATE * 0.3), np.float32), pre])   # (the STT drops words without it)
             self.cut_at = len(lead) / RATE if cut and preroll else None
+            self.cut_named = bool(named and self.cut_at)
             self.backlog = [lead]
             self._stt_ready()
             self.utt = [pre]
@@ -311,6 +332,11 @@ class Agent:
             self.skip_until = self.n + skip
             self.end_rule = None
             self.final = None                   # (full, text): the transcript, when it was finished early
+            if named and preroll and not carry:  # (talking right after the name, before the late wake: it's begun)
+                tail = list(self.preroll)[-_frames(0.56):]
+                if sum(self.vad.prob(f) >= VAD_ON for f in tail) >= 2:
+                    self.started = True
+                    self.ep = Endpoint(self.cfg.get("pause"))
             self.mode = "capture"
         self._set_state()
 
@@ -353,7 +379,7 @@ class Agent:
         if not ready:
             return                               # (the STT is still loading: the audio waits in the backlog)
         if self.purpose == "command" and not self.carry and rule != "max length" and self.n < self.deadline \
-                and not strip_wake(self.stt.partial(self.cut_at, self.name), self.name):
+                and not strip_wake(self.stt.partial(self.cut_at, self.name, self.cut_named), self.name):
             self.started = False                 # only "hey Jarvis" so far: keep waiting for the request
             self.voiced = 0
             return
@@ -366,7 +392,7 @@ class Agent:
         """Under the lock, a turn about to end: finish the transcript and look at its last word. When it dangles,
         the words go to `carry` and a fresh stream listens on (True); else they wait in `final` (False)."""
         full = self.stt.finish()
-        text = self.stt.text_after(self.cut_at, self.name) if full and self.cut_at else full
+        text = self.stt.text_after(self.cut_at, self.name, self.cut_named) if full and self.cut_at else full
         if not self.ep.words(strip_wake(text, self.name)):
             self.final = (full, text)
             return False
@@ -383,7 +409,7 @@ class Agent:
                 full, text = self.final
             else:
                 full = self.stt.finish() if self._stt_ready() else ""
-                text = self.stt.text_after(self.cut_at, self.name) if full and self.cut_at else full
+                text = self.stt.text_after(self.cut_at, self.name, self.cut_named) if full and self.cut_at else full
             self.final = None
             self.backlog = None
             purpose, self.purpose = self.purpose, None
@@ -664,7 +690,15 @@ class Agent:
                 log.info("the new voice needs the %s model: restarting to download it", engine)
                 os._exit(75)                     # (systemd restarts the unit; the launcher downloads it)
             threading.Thread(target=self._swap_voice, daemon=True).start()
-        self.wake.threshold = float(self.cfg.get("wake_threshold") or 0.5)
+        name = str(self.cfg.get("name") or "Jarvis")
+        if (name, self.cfg.get("wake_threshold")) != (self.name, old.get("wake_threshold")):
+            if name.strip().lower() != "jarvis" and not (config.model_path("kws") / ".ok").exists():
+                log.info("the name %r needs the keyword spotter's model: restarting to download it", name)
+                os._exit(75)
+            self.name = name
+            self.jobs.name = name
+            self.wake = self._make_wake()
+            log.info("now answering to %r", name)
         if old.get("engine") != self.cfg.get("engine"):
             brain, self.brain = self.brain, self._make_brain()
             threading.Thread(target=brain.close, daemon=True).start()

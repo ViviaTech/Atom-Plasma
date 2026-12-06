@@ -2,18 +2,20 @@
 the CPU (the GPU stays the game's).
 
     Wake   "hey Jarvis" (LiveKit's streaming wake word model, 80 ms steps)
+    Spotter  any other name, said on its own (sherpa-onnx's keyword spotter on phones: no training)
     Vad    speech probability per 32 ms (Silero VAD)
     Turn   has the speaker finished their thought, or only paused? (Pipecat's Smart Turn v3, on the audio)
     Stt    streaming speech-to-text (NVIDIA Nemotron 3.5, 40 languages): it transcribes while you talk, so the
            text is ready a moment after you stop
 """
 import logging
+import re
 
 import numpy as np
 import onnxruntime as ort
 
 from . import config
-from .text import words_after
+from .text import keyword_lines, words_after
 
 log = logging.getLogger("atomvoice.ears")
 RATE = 16000
@@ -45,6 +47,53 @@ class Wake:
 
     def reset(self):
         self.model.reset()
+
+
+class Spotter:
+    """Any name as the wake word, no "hey" needed: sherpa-onnx's keyword spotter (a 3M-parameter streaming
+    transducer on ARPAbet phones, ~3% of a core) listens for the name as its pronouncing dictionary says it, plus
+    close variants. Same face as Wake: score() is 1 on a hit. sensitivity = the wake_threshold setting (0..1,
+    higher = fewer false wakes)."""
+
+    MODEL = "epoch-13-avg-2-chunk-8-left-64"           # (the 8-frame chunks: it hears the name sooner)
+
+    def __init__(self, name, sensitivity=0.5):
+        import sherpa_onnx as so
+        d = config.model_path("kws")
+        wanted = {w.upper() for w in re.findall(r"[A-Za-z']+", name)}
+        lexicon = {}
+        with open(d / "en.phone", encoding="utf-8") as f:
+            for line in f:                              # (126k words, read once at start, then freed)
+                word, _, phones = line.strip().partition(" ")
+                lexicon[word] = phones
+        lines = keyword_lines(name, lexicon)
+        del lexicon
+        if not lines:
+            raise ValueError(f"can't pronounce {name!r} for the keyword spotter: {sorted(wanted)}")
+        config.RUNTIME.mkdir(parents=True, exist_ok=True)
+        kw = config.RUNTIME / "wake-keywords.txt"
+        kw.write_text("\n".join(lines) + "\n")
+        m = self.MODEL
+        self.k = so.KeywordSpotter(
+            tokens=str(d / "tokens.txt"), encoder=str(d / f"encoder-{m}.int8.onnx"), decoder=str(d / f"decoder-{m}.onnx"),
+            joiner=str(d / f"joiner-{m}.int8.onnx"), num_threads=1, keywords_file=str(kw), keywords_score=2.0,
+            keywords_threshold=round(0.3 * min(max(float(sensitivity), 0.05), 1.0), 3), provider="cpu")
+        self.threshold = 0.5
+        self.stream = self.k.create_stream()
+        log.info("listening for %r: %s", name, " | ".join(line.rsplit(" @", 1)[0] for line in lines))
+
+    def score(self, frame):
+        self.stream.accept_waveform(RATE, np.asarray(frame, np.float32))
+        hit = False
+        while self.k.is_ready(self.stream):
+            self.k.decode_stream(self.stream)
+            if self.k.get_result(self.stream):
+                hit = True
+                self.k.reset_stream(self.stream)
+        return 1.0 if hit else 0.0
+
+    def reset(self):
+        self.stream = self.k.create_stream()
 
 
 class Vad:
@@ -149,14 +198,14 @@ class Stt:
         while self.rec.is_ready(self.stream):
             self.rec.decode_stream(self.stream)
 
-    def partial(self, after=None, name="Jarvis"):
+    def partial(self, after=None, name="Jarvis", named=False):
         """What it has heard so far (from `after` seconds into the stream, when given)."""
         if not self.stream:
             return ""
         if after is None:
             return self.rec.get_result(self.stream).strip()
         r = self.rec.get_result_all(self.stream)
-        return words_after(r.tokens, r.timestamps, after, name)
+        return words_after(r.tokens, r.timestamps, after, name, named=named)
 
     def finish(self):
         """The final transcript (feeds a little silence so the last chunk is decoded)."""
@@ -171,6 +220,6 @@ class Stt:
         self.stream = None
         return r.text.strip()
 
-    def text_after(self, t, name="Jarvis"):
+    def text_after(self, t, name="Jarvis", named=False):
         """The last transcript without the words that began before `t` seconds (the wake phrase)."""
-        return words_after(*self.last, t, name)
+        return words_after(*self.last, t, name, named=named)
