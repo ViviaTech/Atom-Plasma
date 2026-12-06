@@ -4,9 +4,11 @@
 
 **Voice Agent (new module, off by default)**
 - "Hey Jarvis" from anywhere: a spoken assistant that checks the system, controls media and volume, looks at the
-  screen, sets timers, searches the web and hands real work to Claude Code, then reads the result back. After each
-  answer it keeps listening a few seconds, so a conversation needs the name once. Turn it on in Theme → Misc
-  Modules; it needs an Anthropic API key (`atom-voice key`).
+  screen, sets timers, searches the web and does anything Claude Code can, because it runs as a Claude Code session
+  (on your Claude plan; the Anthropic API is an option). It answers in a few words, sends lookups to a Haiku
+  subagent in the background ("One moment." … "477 executed."), and asks "Sonnet or Opus?" before real work. After
+  each answer it keeps listening a few seconds, so a conversation needs the name once. Turn it on in Theme → Misc
+  Modules.
 - Speech runs locally on the CPU (wake word, turn detection, Nemotron streaming speech recognition, Kokoro and
   Supertonic voices in English, Portuguese and Spanish). Idle, only the wake word runs; the big models load on
   demand and unload after ten quiet minutes.

@@ -187,6 +187,141 @@ class Subagents(unittest.TestCase):
                          "Shall I restart the desktop shell?")
 
 
+# a stand-in for `claude -p` in stream-json mode, scripted by what the user says
+FAKE_CLAUDE = r'''#!/usr/bin/env python3
+import json, sys, time
+def out(o):
+    o.setdefault("parent_tool_use_id", None)
+    sys.stdout.write(json.dumps(o) + "\n"); sys.stdout.flush()
+def text(t):
+    for part in (t[:3], t[3:]):
+        out({"type": "stream_event", "event": {"type": "content_block_delta",
+                                               "delta": {"type": "text_delta", "text": part}}})
+    out({"type": "stream_event", "event": {"type": "content_block_stop"}})
+def result():
+    out({"type": "result", "subtype": "success", "is_error": False, "duration_ms": 5, "usage": {}})
+def tool_call(name, args):
+    out({"type": "control_request", "request_id": "r1", "request": {"subtype": "mcp_message", "server_name": "jarvis",
+         "message": {"jsonrpc": "2.0", "id": 7, "method": "tools/call", "params": {"name": name, "arguments": args}}}})
+    while True:
+        m = json.loads(sys.stdin.readline())
+        if m["type"] == "control_response":
+            return m["response"]["response"]["mcp_response"]["result"]
+while True:
+    line = sys.stdin.readline()
+    if not line:
+        break
+    m = json.loads(line)
+    if m["type"] != "user":
+        continue
+    said = m["message"]["content"]
+    out({"type": "system", "subtype": "init"})
+    out({"type": "user", "message": {"role": "user", "content": said}})
+    if "capital" in said:
+        text("Canberra.")
+    elif "477" in said:
+        out({"type": "stream_event", "event": {"type": "content_block_start",
+                                               "content_block": {"type": "tool_use", "name": "Agent"}}})
+        out({"type": "assistant", "message": {"content": [{"type": "tool_use", "name": "Agent",
+                                                           "input": {"run_in_background": True, "model": "haiku"}}]}})
+        out({"type": "system", "subtype": "task_started", "task_id": "t1"})
+        text("It's searching in the background now.")        # (filler: never spoken)
+        result()
+        time.sleep(0.4)
+        out({"type": "assistant", "parent_tool_use_id": "x", "message": {"content": [{"type": "text", "text": "sub"}]}})
+        out({"type": "system", "subtype": "task_notification", "task_id": "t1"})
+        out({"type": "system", "subtype": "init"})
+        text("Couldn't find command 477.")
+    elif "bye" in said:
+        r = tool_call("end_conversation", {})
+        text("Sure." if not r.get("isError") else "Tool failed.")
+    result()
+'''
+
+
+class ClaudeCodeBrain(unittest.TestCase):
+    """The brain as a Claude Code session: its command line, and whole turns against a scripted stand-in."""
+
+    def setUp(self):
+        import queue
+        import threading
+        from unittest import mock
+        from atomvoice import claude_code, config
+        self.cc, self.queue, self.threading = claude_code, queue, threading
+        self.dir = tempfile.TemporaryDirectory()
+        d = Path(self.dir.name)
+        fake = d / "claude"
+        fake.write_text(FAKE_CLAUDE)
+        fake.chmod(0o755)
+        for p in (mock.patch.object(config, "CONF", d), mock.patch.object(claude_code, "claude_path",
+                                                                          return_value=str(fake))):
+            p.start()
+            self.addCleanup(p.stop)
+
+        class Mouth:
+            spoken = []
+
+        class Agent:
+            cfg = config.load() | {"name": "Jarvis", "language": "en", "brain": "haiku", "web_search": True,
+                                   "confirm": True}
+            want_end = False
+            inbox = queue.Queue()
+            mouth = Mouth()
+
+            def speak(self, text, cancel):
+                self.mouth.spoken.append(text)
+
+            def timer(self, seconds, label):
+                pass
+        self.agent = Agent()
+        self.brain = claude_code.CodeBrain(self.agent)
+        self.addCleanup(self.brain.close)
+        self.addCleanup(self.dir.cleanup)
+
+    def flag(self, cmd, f):
+        return cmd[cmd.index(f) + 1]
+
+    def test_command(self):
+        cmd = self.brain.command()
+        self.assertEqual((self.flag(cmd, "--model"), self.flag(cmd, "--effort"), self.flag(cmd, "--permission-mode"),
+                          self.flag(cmd, "--permission-prompts")), ("haiku", "medium", "auto", "none"))
+        self.assertEqual(json.loads(self.flag(cmd, "--mcp-config"))["mcpServers"]["jarvis"],
+                         {"type": "sdk", "name": "jarvis", "alwaysLoad": True})
+        self.assertEqual(self.flag(cmd, "--allowedTools"), "mcp__jarvis__*")
+        rules = self.flag(cmd, "--append-system-prompt")
+        self.assertIn("you are Jarvis", rules)
+        self.assertIn("Speak English.", rules)
+        self.assertNotIn("{name}", rules)
+        self.assertNotIn("<!--", rules)                       # (persona.md's comment for the user)
+        names = {t["name"] for t in self.cc.tool_list()}
+        self.assertEqual(names, {"check_system", "desktop_action", "look_at_screen", "set_timer", "remember",
+                                 "end_conversation"})
+
+    def test_answer(self):
+        out = self.brain.respond("What's the capital of Australia?", self.threading.Event())
+        self.assertEqual((self.agent.mouth.spoken, out["end"]), (["Canberra."], False))
+
+    def test_background_subagent(self):
+        """"One moment." when the subagent starts, its filler unsaid, and the outcome when Claude Code speaks up."""
+        self.brain.respond("Run custom command 477.", self.threading.Event())
+        self.assertEqual(self.agent.mouth.spoken, ["One moment."])
+        self.assertEqual(self.agent.inbox.get(timeout=10), ("brain",))
+        started = []
+        out = self.brain.background_turn(self.threading.Event(), lambda: started.append(1))
+        self.assertEqual((out["spoke"], started), (True, [1]))
+        self.assertEqual(self.agent.mouth.spoken[-1], "Couldn't find command 477.")
+        self.assertFalse(self.brain.working())
+
+    def test_voice_tools(self):
+        out = self.brain.respond("Thanks, bye.", self.threading.Event())
+        self.assertEqual((self.agent.mouth.spoken, out["end"]), (["Sure."], True))
+        bad = self.brain._tool("desktop_action", {"action": "pause media", "user_asked": True})
+        self.assertTrue(bad["isError"])
+        self.assertIn("media_play_pause", bad["content"][0]["text"])
+        ask = self.brain._tool("desktop_action", {"action": "restart_shell", "user_asked": False})
+        self.assertIn("Shall I restart the desktop shell?", ask["content"][0]["text"])
+
+
 class Numbers(unittest.TestCase):
     """Kokoro's lexicon has no digits and Supertonic garbles them in Portuguese: every number becomes words."""
 

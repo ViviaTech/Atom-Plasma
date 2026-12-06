@@ -43,11 +43,22 @@
       ]
     },
     {
+      "key": "engine",
+      "label": "Runs on",
+      "type": "choice",
+      "default": "claude_code",
+      "desc": "Claude Code gives it Claude Code's tools, subagents and memory, on your Claude sign-in (it counts toward your plan's limits). The Claude API is lighter and needs a key (atom-voice key).",
+      "options": [
+        {"value": "claude_code", "label": "Claude Code · your subscription"},
+        {"value": "api", "label": "Claude API · an API key"}
+      ]
+    },
+    {
       "key": "brain",
       "label": "Brain",
       "type": "choice",
       "default": "haiku",
-      "desc": "The model that talks with you. Haiku answers fastest and costs the least; Sonnet thinks harder. Real work always goes to Claude Code.",
+      "desc": "The model that talks with you. Haiku answers fastest; Sonnet thinks harder. Big jobs run on the model you name.",
       "options": [
         {"value": "haiku", "label": "Haiku 5.5 · fast"},
         {"value": "sonnet", "label": "Sonnet 5.5 · smarter"}
@@ -79,7 +90,7 @@
       "label": "Ask before acting",
       "type": "bool",
       "default": true,
-      "desc": "When it decides on its own to restart the shell, darken screens or have a subagent change things, it asks for a spoken yes first. Things you plainly asked for just happen."
+      "desc": "Before a risky step that was its own idea (restarting the shell, darkening screens), it asks first. Things you plainly asked for just happen."
     },
     {
       "key": "web_search",
@@ -93,7 +104,7 @@
       "label": "Knows what Claude Code knows",
       "type": "bool",
       "default": true,
-      "desc": "It reads your global Claude Code memory (~/.claude/CLAUDE.md) so it knows you and this machine."
+      "desc": "With the Claude API, it reads your global Claude Code memory (~/.claude/CLAUDE.md) so it knows you and this machine. On Claude Code it always does."
     },
     {
       "key": "chimes",

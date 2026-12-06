@@ -28,6 +28,7 @@ import numpy as np
 from . import config
 from .audio import FRAME, RATE, Ducker, Mic, Speaker, chime, pick_source, source_muted
 from .brain import Brain
+from .claude_code import CodeBrain
 from .ears import Stt, Turn, Vad, Wake
 from .jobs import Jobs
 from .mouth import Mouth, Voice, voice_for
@@ -65,7 +66,7 @@ class Agent:
         self.vad = Vad()
         self.turn = Turn()
         self.jobs = Jobs(self.on_job_done, self.name)
-        self.brain = Brain(self)
+        self.brain = self._make_brain()
         self.mic = Mic()
 
         self.lock = threading.RLock()
@@ -105,6 +106,7 @@ class Agent:
                 try:                            # housekeeping: a bug here must not take the agent down
                     self._maybe_reload()
                     self._maybe_unload(now)
+                    self.brain.tidy(self.in_conversation)
                     self._write_state()
                 except Exception:
                     log.exception("housekeeping failed")
@@ -161,6 +163,7 @@ class Agent:
     def wake_up(self):
         """The wake word, Meta+Alt+J or `atom-voice wake`: stop whatever it's doing and listen."""
         self.load_heavy()
+        threading.Thread(target=self.brain.warm, name="warm", daemon=True).start()
         self.interrupt()
         if self.cfg.get("duck", True):
             threading.Thread(target=self.ducker.duck, daemon=True).start()
@@ -347,7 +350,7 @@ class Agent:
             was = self.in_conversation
             self.in_conversation = False
         self.wake.reset()
-        waiting = any(j.get("size") == "quick" for j in self.jobs.running())   # ("one moment": more is coming)
+        waiting = self.brain.working()           # ("one moment": more is coming)
         if was and not quiet and not waiting and self.cfg.get("chimes", True):
             chime(self.speaker, "done")
         threading.Thread(target=lambda: (self.speaker.wait(5), self.ducker.restore()), daemon=True).start()
@@ -368,7 +371,7 @@ class Agent:
             kind = item[0]
             with self.lock:
                 capturing = self.mode == "capture"
-            if kind in ("announce", "job") and capturing:
+            if kind in ("announce", "job", "brain") and capturing:
                 time.sleep(0.5)                 # (the user is talking: hold the news)
                 self.inbox.put(item)
                 continue
@@ -379,6 +382,8 @@ class Agent:
                     self._announce(item[1])
                 elif kind == "job":
                     self._job_done(item[1])
+                elif kind == "brain":
+                    self._brain_turn()
             except Exception as e:
                 log.exception("worker: %s", e)
                 self._trouble(e)
@@ -392,7 +397,7 @@ class Agent:
         if self.no_key:
             self._check_key()
         if self.no_key:
-            self.speak("I need an API key first. Run atom-voice key in a terminal.", cancel)
+            self.speak(self.brain.missing, cancel)
             out = {"end": True}
         else:
             out = self.brain.respond(text, cancel)
@@ -426,6 +431,28 @@ class Agent:
         else:
             with self.lock:
                 self.mode = "busy"
+
+    def _brain_turn(self):
+        """Claude Code spoke up by itself (a background subagent finished): say it, then listen for a reply."""
+        cancel = self.new_cancel()
+        self.mouth.spoken = []
+        with self.lock:
+            was_idle = self.mode == "idle"
+
+        def before_speaking():
+            with self.lock:
+                self.mode = "busy"
+            if was_idle and self.cfg.get("duck", True):
+                self.ducker.duck()
+            self.in_conversation = True          # (so a reply needs no wake word)
+            self._set_state()
+        out = self.brain.background_turn(cancel, before_speaking)
+        if not out.get("spoke"):
+            return
+        self.mouth.wait()
+        if cancel.is_set():
+            return
+        self._after_speaking(out.get("end"))
 
     def _job_done(self, job):
         """A subagent finished: the brain tells the user the outcome in a few words (a quick lookup was announced
@@ -464,7 +491,7 @@ class Agent:
 
     def _trouble(self, e):
         import anthropic
-        msg = "Something went wrong."
+        msg = getattr(e, "spoken", None) or "Something went wrong."
         if isinstance(e, anthropic.AuthenticationError):
             msg = "My API key was refused."
             self.no_key = True
@@ -482,7 +509,19 @@ class Agent:
         self.mouth.wait()
         self.end_conversation(quiet=True)
 
+    def _make_brain(self):
+        """Claude Code (its harness, on the user's sign-in) unless the settings ask for the API or it's missing."""
+        if self.cfg.get("engine", "claude_code") == "claude_code":
+            brain = CodeBrain(self)
+            if brain.available():
+                return brain
+            log.warning("Claude Code isn't installed: using the Claude API")
+        return Brain(self)
+
     def _check_key(self):
+        if self.brain.engine == "claude_code":
+            self.no_key = not self.brain.available()
+            return
         try:
             key = config.api_key()
         except Exception as e:
@@ -542,8 +581,13 @@ class Agent:
         if old.get("language") != self.cfg.get("language") and self.stt is not None:
             self.stt.language = self.cfg.get("language") or "auto"
         self.wake.threshold = float(self.cfg.get("wake_threshold") or 0.5)
+        if old.get("engine") != self.cfg.get("engine"):
+            brain, self.brain = self.brain, self._make_brain()
+            threading.Thread(target=brain.close, daemon=True).start()
+            self._check_key()
+        elif old != self.cfg:
+            self.brain.reset()                   # (the next conversation picks the changes up)
         if old != self.cfg:
-            self.brain.system = None             # (the next conversation picks the changes up)
             log.info("settings reloaded")
 
     def _swap_voice(self):
@@ -561,7 +605,7 @@ class Agent:
         state = {"idle": "idle", "capture": "listening",
                  "busy": "speaking" if self.speaker.busy() else "thinking"}[mode]
         doc = {"state": state, "mic": self.mic.source or extra.get("mic", "none"), "muted": self.muted,
-               "no_key": self.no_key, "models": "loaded" if self.heavy.is_set() else
+               "no_key": self.no_key, "engine": self.brain.engine, "models": "loaded" if self.heavy.is_set() else
                "loading" if self.loading else "unloaded", "heard": self.heard, "said": self.said,
                "jobs": self.jobs.summary(),
                "ts": time.time()}

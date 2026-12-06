@@ -71,6 +71,10 @@ Never say you did something you didn't do; if a tool fails, say so plainly."""
 
 
 class Brain:
+    """The Claude API engine (the "api" setting, or when Claude Code isn't installed)."""
+    engine = "api"
+    missing = "I need an API key first. Run atom-voice key in a terminal."
+
     def __init__(self, agent):
         self.agent = agent              # speak(), confirm(), jobs, cfg, timer(), want_end
         self.client = None
@@ -81,7 +85,26 @@ class Brain:
         self.last_said = ""
         self.last = 0.0
 
-    # ---------------------------------------------------------------- setup
+    # ---------------------------------------------------------------- setup (and what the agent calls on any brain)
+    def available(self):
+        return True                     # (the agent checks the key)
+
+    def warm(self):
+        pass
+
+    def tidy(self, in_conversation):
+        pass
+
+    def reset(self):
+        self.system = None              # (the next conversation picks the new settings up)
+
+    def close(self):
+        pass
+
+    def working(self):
+        """True while a quick subagent runs ("one moment": its answer is still coming)."""
+        return any(j.get("size") == "quick" for j in self.agent.jobs.running())
+
     def connect(self):
         self.client = anthropic.Anthropic(api_key=config.api_key(), max_retries=2,
                                           timeout=anthropic.Timeout(60.0, connect=5.0))

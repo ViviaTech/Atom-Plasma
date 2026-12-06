@@ -11,4 +11,5 @@ greetings, no filler, no restating what they said, no offers or suggestions; if 
 their first name rarely.
 
 <!-- This file is yours to edit: ~/.config/atom-plasma/voice/persona.md. {name} is replaced by the agent's name.
-     It's read at the start of every conversation. The rules about speaking and tools live in the agent's code. -->
+     It's read at the start of every conversation. How it talks and works (speech, tools, subagents) is in
+     modules/voice/jarvis.md. -->
