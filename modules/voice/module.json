@@ -65,6 +65,13 @@
       ]
     },
     {
+      "key": "t3_jobs",
+      "label": "Big jobs in T3 Code",
+      "type": "bool",
+      "default": true,
+      "desc": "With T3 Code installed and open, real work (fixes, builds, long research) starts as a T3 Code thread you can watch and carry on there, and it can bring in other agents T3 Code runs (Gemini, Codex and more). Off, or without T3 Code, it runs as a hidden Claude Code subagent. Only when it runs on Claude Code."
+    },
+    {
       "key": "follow_up",
       "label": "Keep the conversation going",
       "type": "bool",

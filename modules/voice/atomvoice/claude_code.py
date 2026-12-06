@@ -9,6 +9,9 @@ own Claude Code sign-in.
                 protocol (an "sdk" MCP server: its JSON-RPC arrives as control requests on stdout)
     subagents   Claude Code's Agent tool, in the background; when one ends Claude Code starts a turn by itself, and
                 what it says is spoken (the agent's "brain" inbox item)
+    big jobs    with T3 Code installed (setting t3_jobs), T3 Code threads the user can watch and continue there, each
+                able to run agents on other harnesses: `t3 thread start ... --wait` as a background Bash command,
+                whose end starts a turn the same way
 
 A session lives while the conversation does. After a few quiet minutes with no subagent still running it closes,
 and the next wake word starts a fresh one (while the user is still talking, so it's ready when they're done).
@@ -23,6 +26,7 @@ import signal
 import subprocess
 import threading
 import time
+from pathlib import Path
 
 from . import config, tools
 from .text import Splitter
@@ -39,13 +43,32 @@ TURN_LIMIT_S = 15 * 60
 SLOW_S = 4.0                           # a tool starting this long into a silent turn: say "One moment." first
 QUICK_TOOLS = {f"mcp__{SERVER}__{t}" for t in ("desktop_action", "set_timer", "remember", "end_conversation")}
 # in front of every turn: the rules small models most often drop deep into a session
-REMINDER = ("voice: talk like yourself out loud, warm and natural, usually one sentence, no offers; finding things or "
-            "more than one quick command = \"One moment.\" and a background subagent; fixes and real work = ask Sonnet "
-            "or Opus unless named")
+REMINDER = ("voice: talk like yourself out loud, warm and natural, usually one sentence, no offers or paths; finding "
+            "or running things that exist = \"One moment.\" and a background haiku subagent; jobs (making, changing, "
+            "fixing, other agents like Gemini) = ask Sonnet or Opus unless named, then {jobs}")
+T3_HOME = Path(os.environ.get("T3CODE_HOME") or config.HOME / ".t3")
+T3_MODELS = ["claude-opus-5-5", "claude-sonnet-5-5", "claude-fable-5-2", "claude-haiku-5-5"]   # (if T3's can't be read)
 
 
 def claude_path():
     return shutil.which("claude") or next((str(p) for p in [config.HOME / ".local/bin/claude"] if p.exists()), None)
+
+
+def t3_command():
+    """How to run T3 Code's CLI: "t3" when it's on PATH, else its full path; None without T3 Code."""
+    if shutil.which("t3"):
+        return "t3"
+    return next((str(p) for p in [T3_HOME / "bin/t3"] if p.exists()), None)
+
+
+def t3_models():
+    """The Claude models T3 Code offers now (from its model manifest), as `t3 thread start --model` takes them."""
+    try:
+        d = json.loads((T3_HOME / "userdata/model-manifest.json").read_text())
+        ids = [m for m in d["manifest"]["currentModels"]["claudeAgent"] if isinstance(m, str) and m.isascii()]
+    except (OSError, ValueError, KeyError, TypeError):
+        ids = []
+    return ids or T3_MODELS
 
 
 class Trouble(RuntimeError):
@@ -304,23 +327,34 @@ class CodeBrain:
         cfg = self.agent.cfg
         name = str(cfg.get("name") or "Jarvis")
         model = cfg.get("brain") if cfg.get("brain") in ("haiku", "sonnet", "opus") else "haiku"
+        t3 = self.t3()
         cmd = [claude_path() or "claude", "-p", "--input-format", "stream-json", "--output-format", "stream-json",
                "--verbose", "--include-partial-messages", "--replay-user-messages",
                "--model", model, "--effort", EFFORT,
                "--permission-mode", self.permissions[0], "--permission-prompts", self.permissions[1],
                "--mcp-config",
                json.dumps({"mcpServers": {SERVER: {"type": "sdk", "name": SERVER, "alwaysLoad": True}}}),
-               "--allowedTools", f"mcp__{SERVER}__*",
+               "--allowedTools", f"mcp__{SERVER}__*"] + ([f"Bash({t3} thread:*)"] if t3 else []) + [
                "--disallowedTools", "AskUserQuestion", "EnterPlanMode", "ExitPlanMode"]
         if not cfg.get("web_search", True):
             cmd += ["WebSearch", "WebFetch"]
         return cmd + ["--name", name, "--append-system-prompt", self.rules()]
 
+    def t3(self):
+        """The t3 command when big jobs run as T3 Code threads (the setting, and T3 Code installed), else None."""
+        return t3_command() if self.agent.cfg.get("t3_jobs", True) else None
+
     def rules(self):
         cfg = self.agent.cfg
         name = str(cfg.get("name") or "Jarvis")
-        parts = [RULES.read_text().replace("{name}", name)
-                 .replace("{language}", LANGUAGES.get(cfg.get("language"), "English")).strip(),
+        t3 = self.t3()
+        text = RULES.read_text()
+        drop = "subagent" if t3 else "t3"                # (jarvis.md has both ways of running jobs: keep one)
+        text = re.sub(rf"<!-- jobs:{drop} -->.*?(?=<!-- (?:jobs:\w+|end jobs) -->)", "", text, flags=re.S)
+        text = re.sub(r"<!-- (?:jobs:\w+|end jobs) -->\n?", "", text)
+        text = (text.replace("{t3}", t3 or "t3").replace("{t3_models}", ", ".join(t3_models()))
+                .replace("{name}", name).replace("{language}", LANGUAGES.get(cfg.get("language"), "English")))
+        parts = [text.strip(),
                  re.sub(r"<!--.*?-->", "", config.persona_text(name), flags=re.S).strip()]
         notes = config.memory_text().strip()
         if notes:
@@ -385,7 +419,8 @@ class CodeBrain:
         s.claim()
         try:
             self.agent.want_end = False
-            head = time.strftime("[%a %d %b, %H:%M") + "; " + REMINDER + "]"
+            head = (time.strftime("[%a %d %b, %H:%M") + "; "
+                    + REMINDER.format(jobs="a T3 Code thread" if self.t3() else "a background subagent") + "]")
             if self.cut_off:
                 head += f" [You were cut off after saying: \"{self.cut_off}\"]"
                 self.cut_off = ""
@@ -489,6 +524,8 @@ class CodeBrain:
                     if b.get("type") == "tool_use":
                         args = b.get("input") or {}
                         log.info("tool %s %s", b.get("name"), json.dumps(args)[:200])
+                        if args.get("run_in_background") and not self.spoken_this_turn:
+                            say("On it." if " thread " in str(args.get("command")) else "One moment.")
                         if args.get("run_in_background") or (b.get("name") == f"mcp__{SERVER}__end_conversation"
                                                              and spoke):
                             quiet = True     # (after "Canberra." + end_conversation, no second "Canberra.")

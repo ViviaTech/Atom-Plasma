@@ -235,6 +235,11 @@ while True:
     elif "bye" in said:
         r = tool_call("end_conversation", {})
         text("Sure." if not r.get("isError") else "Tool failed.")
+    elif "crackling" in said:
+        out({"type": "assistant", "message": {"content": [{"type": "tool_use", "name": "Bash", "input": {
+            "command": "t3 thread start ~/.t3/scratch - --wait --json", "run_in_background": True}}]}})
+        out({"type": "system", "subtype": "task_started", "task_id": "t2"})
+        text("I've started a thread in T3 Code.")             # (filler: never spoken)
     elif "goodnight" in said:
         text("Night.")
         out({"type": "assistant", "message": {"content": [{"type": "tool_use",
@@ -303,6 +308,34 @@ class ClaudeCodeBrain(unittest.TestCase):
         self.assertEqual(names, {"check_system", "desktop_action", "look_at_screen", "set_timer", "remember",
                                  "end_conversation"})
 
+    def test_t3_jobs(self):
+        """With T3 Code, jobs become T3 threads (rules, and permission to run `t3 thread`); without it, subagents."""
+        from unittest import mock
+        with mock.patch.object(self.cc, "t3_command", return_value="/opt/t3/bin/t3"):
+            cmd = self.brain.command()
+            rules = self.flag(cmd, "--append-system-prompt")
+            self.assertIn("/opt/t3/bin/t3 thread start", rules)
+            self.assertIn("claude-sonnet", rules)
+            self.assertIn("Bash(/opt/t3/bin/t3 thread:*)", cmd)
+            self.assertNotIn("{t3", rules)
+            self.agent.cfg = self.agent.cfg | {"t3_jobs": False}
+            off = self.brain.command()
+        self.agent.cfg = self.agent.cfg | {"t3_jobs": True}
+        with mock.patch.object(self.cc, "t3_command", return_value=None):
+            missing = self.brain.command()
+        for cmd in (off, missing):
+            rules = self.flag(cmd, "--append-system-prompt")
+            self.assertNotIn("thread start", rules)
+            self.assertIn("a background subagent with that model", rules)
+            self.assertNotIn("<!--", rules)
+            self.assertFalse(any(a.startswith("Bash(") for a in cmd))
+
+    def test_t3_job_started(self):
+        """Starting a T3 Code thread in the background: "On it.", and nothing else that turn."""
+        self.brain.respond("Fix the crackling, use Opus.", self.threading.Event())
+        self.assertEqual(self.agent.mouth.spoken, ["On it."])
+        self.assertTrue(self.brain.working())
+
     def test_answer(self):
         out = self.brain.respond("What's the capital of Australia?", self.threading.Event())
         self.assertEqual((self.agent.mouth.spoken, out["end"]), (["Canberra."], False))
@@ -335,6 +368,14 @@ class ClaudeCodeBrain(unittest.TestCase):
 
 class Numbers(unittest.TestCase):
     """Kokoro's lexicon has no digits and Supertonic garbles them in Portuguese: every number becomes words."""
+
+    def test_paths(self):
+        """A file path is said as the file's name: a whole path read aloud is noise."""
+        n = lambda t: norm.normalize(t, "en")  # noqa: E731
+        self.assertEqual(n("It's in /tmp/claude-1000/x/scratchpad/headphones-poem.txt, and it rhymes."),
+                         "It's in headphones poem, and it rhymes.")
+        self.assertEqual(n("It's in ~/.config/plasma-rice."), "It's in plasma rice.")
+        self.assertEqual(n("Tabs/spaces, and/or."), "Tabs spaces, and or.")
 
     def test_english(self):
         n = lambda t: norm.normalize(t, "en")  # noqa: E731

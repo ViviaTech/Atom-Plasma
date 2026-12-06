@@ -102,6 +102,10 @@ Haiku subagent in the background, and asks "Sonnet or Opus?" before real work un
   its personality in `~/.config/atom-plasma/voice/persona.md` (yours to edit). Its own tools (desktop controls,
   status, the screen, timers, notes) are served to Claude Code from the agent. Or run it on the Anthropic API
   instead (Theme → Misc Modules → Runs on).
+- **Big jobs in T3 Code** (when [T3 Code](https://t3.codes) is installed and open): fixes, builds and long research
+  start as T3 Code threads you can watch and carry on there, each a full orchestrator that can bring in other
+  harnesses ("get Gemini and Claude to review this"). It tells you the outcome by voice when a thread finishes, and
+  can check on a running one or pass it more instructions. Off, or without T3 Code: hidden Claude Code subagents.
 - **Needs** Claude Code, signed in (it runs on your plan), or for the API engine an API key:
   `modules/voice/bin/atom-voice key` (stored encrypted with `systemd-creds`). The first start builds its own Python
   environment and downloads ~1.2 GB of models (pinned by hash). `atom-voice status | ask "…" | say "…" | wake |

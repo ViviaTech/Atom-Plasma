@@ -7,7 +7,8 @@
   screen, sets timers, searches the web and does anything Claude Code can, because it runs as a Claude Code session
   (on your Claude plan; the Anthropic API is an option). It talks like Claude, in a sentence or so, sends lookups
   to a Haiku subagent in the background ("One moment." … "Ran 477, all good."), and asks "Sonnet or Opus?" before
-  real work. After
+  real work. With T3 Code installed, real work runs as T3 Code threads you can watch there, which can bring in
+  other agents (Gemini, Codex); it tells you how they went. After
   each answer it keeps listening a few seconds, so a conversation needs the name once. Turn it on in Theme → Misc
   Modules.
 - Speech runs locally on the CPU (wake word, turn detection, Nemotron streaming speech recognition, Kokoro and

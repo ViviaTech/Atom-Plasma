@@ -224,11 +224,20 @@ class _Speller:
         return f"{self.num(h)} {self.w['and']} {self.num(m)}"
 
 
+def _path_name(m):
+    """A file path as a voice says it: only its last part, in words ("headphones-poem.txt" -> "headphones poem")."""
+    name = m.group().rstrip("/").rsplit("/", 1)[-1]
+    name = re.sub(r"(?<=.)\.[A-Za-z0-9]{1,5}$", "", name)
+    return re.sub(r"[._-]+", " ", name).strip() or m.group()
+
+
 def normalize(text, lang="en"):
     """`text` with every number, unit and stray symbol in words of `lang` (en, pt or es)."""
     sp = _Speller(lang)
     w = sp.w
     t = text.replace("\u00a0", " ").replace("\u202f", " ")
+    # file paths (~/.config/x, /tmp/a/b/notes.txt): just the name; a whole path read out is noise
+    t = re.sub(r"(?<![\w/:])(?:~|\.{1,2})?(?:/[\w.@+-]*[\w@+-]){2,}/?", _path_name, t)
     # separators: 1,234 (en) / 1.234 and 1 234 (pt, es)
     if sp.lang == "en":
         t = re.sub(r"\b\d{1,3}(?:,\d{3})+(?![\d,])", lambda m: m.group().replace(",", ""), t)
