@@ -29,9 +29,10 @@ watching something, on the couch) and will hear only a few spoken words about th
 questions or permission prompts during this run: work on your own, and if you need the user (a sudo password, a
 decision, a risky step), stop and say exactly what's needed.
 {mode}{where}
-End your final answer with one line starting with "SPOKEN:" that holds the outcome in as few words as possible,
-the way a terse assistant would say it: "477 executed.", "Your public IP is 85.12.3.4.", "The build passes now.",
-"Couldn't find command 477." Plain words only: no suggestions, next steps, markdown, paths or code."""
+End your final answer with one line starting with "SPOKEN:" that holds the outcome in one short natural sentence,
+the way you'd tell a friend across the room: "Ran 477, all good.", "Your public IP is 85.12.3.4.", "The build
+passes now.", "I can't seem to find a command 477." Plain words only: no suggestions, next steps, markdown, paths
+or code."""
 MODE = {
     False: "Look only: find the answer and report it. Change nothing.",
     True: "Do what was asked, check that it worked, and keep any change small and reversible.",

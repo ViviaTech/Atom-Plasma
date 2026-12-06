@@ -39,8 +39,9 @@ TURN_LIMIT_S = 15 * 60
 SLOW_S = 4.0                           # a tool starting this long into a silent turn: say "One moment." first
 QUICK_TOOLS = {f"mcp__{SERVER}__{t}" for t in ("desktop_action", "set_timer", "remember", "end_conversation")}
 # in front of every turn: the rules small models most often drop deep into a session
-REMINDER = ("voice: say only the outcome, in as few words as it takes; finding things or more than one quick command "
-            "= \"One moment.\" and a background subagent; fixes and real work = ask \"Sonnet or Opus?\" unless named")
+REMINDER = ("voice: talk like yourself out loud, warm and natural, usually one sentence, no offers; finding things or "
+            "more than one quick command = \"One moment.\" and a background subagent; fixes and real work = ask Sonnet "
+            "or Opus unless named")
 
 
 def claude_path():
@@ -488,8 +489,9 @@ class CodeBrain:
                     if b.get("type") == "tool_use":
                         args = b.get("input") or {}
                         log.info("tool %s %s", b.get("name"), json.dumps(args)[:200])
-                        if args.get("run_in_background"):
-                            quiet = True
+                        if args.get("run_in_background") or (b.get("name") == f"mcp__{SERVER}__end_conversation"
+                                                             and spoke):
+                            quiet = True     # (after "Canberra." + end_conversation, no second "Canberra.")
             elif t == "result":
                 for sentence in split.flush():
                     say(sentence)

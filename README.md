@@ -90,9 +90,9 @@ A minimalist Gemini-inspired usage widget sitting right alongside Claude on the 
 Say **"hey Jarvis"** from anywhere (a game, a film) and talk to your desktop. It answers out loud, keeps listening a
 few seconds after each answer so a conversation needs the name only once, checks the system (desktop, audio, GPU,
 network, disk, errors, updates), controls media and volume, looks at the screen, sets timers, searches the web, and
-can do anything Claude Code can: it *is* a Claude Code session. It answers in a few words ("Canberra.", "477
-executed."), says "One moment." and sends lookups to a Haiku subagent in the background, and asks "Sonnet or Opus?"
-before real work unless you named the model. Other audio ducks while you talk. `Meta+Alt+J` is push-to-talk.
+can do anything Claude Code can: it *is* a Claude Code session. It talks like Claude, briefly, the way a person
+would ("It's Canberra, not Sydney.", "Found it, it's the tv-focus script."), says "One moment." and sends lookups to a
+Haiku subagent in the background, and asks "Sonnet or Opus?" before real work unless you named the model. Other audio ducks while you talk. `Meta+Alt+J` is push-to-talk.
 - **Local speech, on the CPU** (the GPU stays the game's): LiveKit wake word, Silero VAD, Pipecat Smart Turn v3 (it
   waits for the end of your thought, not a fixed silence), NVIDIA Nemotron 3.5 streaming ASR (40 languages) and
   Kokoro or Supertonic 3 voices (English, Portuguese, Spanish). Idle it runs only the wake word (~3% of one core,

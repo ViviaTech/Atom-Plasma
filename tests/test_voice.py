@@ -235,6 +235,12 @@ while True:
     elif "bye" in said:
         r = tool_call("end_conversation", {})
         text("Sure." if not r.get("isError") else "Tool failed.")
+    elif "goodnight" in said:
+        text("Night.")
+        out({"type": "assistant", "message": {"content": [{"type": "tool_use",
+                                                           "name": "mcp__jarvis__end_conversation", "input": {}}]}})
+        tool_call("end_conversation", {})
+        text("Goodnight, sleep well.")                       # (said once already: never spoken)
     result()
 '''
 
@@ -320,6 +326,11 @@ class ClaudeCodeBrain(unittest.TestCase):
         self.assertIn("media_play_pause", bad["content"][0]["text"])
         ask = self.brain._tool("desktop_action", {"action": "restart_shell", "user_asked": False})
         self.assertIn("Shall I restart the desktop shell?", ask["content"][0]["text"])
+
+    def test_nothing_after_ending(self):
+        """Once it has spoken and ended the conversation, a second goodbye in the same turn stays unsaid."""
+        out = self.brain.respond("That's me, goodnight.", self.threading.Event())
+        self.assertEqual((self.agent.mouth.spoken, out["end"]), (["Night."], True))
 
 
 class Numbers(unittest.TestCase):
