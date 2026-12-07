@@ -26,6 +26,12 @@
   swells and brightens with its own voice as it answers, and draws back and fades when the conversation ends.
   Nothing shows (or runs) the rest of the time. Turn it off with the module's "Light on the bar" option.
 - Modules can now put their own component on the bar (`ui.bar_qml` in module.json).
+- It answers to its name the way people really say it, in English, Spanish or Portuguese: a slightly off
+  pronunciation, or a name the recognizer wrote a little wrong ("New Trino", "Nutrino", "Neutrinho"), still wakes it
+  and is cut from your request, while ordinary words that merely look alike don't.
+- After its name, it checks that what followed sounds like a request for it. Noise, a recognizer that wrote the wrong
+  alphabet, a story that mentions its name, or something said to someone else ("Hey Marco, ...") is ignored, with its
+  usual soft closing tone. Turn the check off with the module's "Ignore other talk" option.
 
 **Fixes**
 - Switching between long sections of the Theme page no longer crashes the desktop.

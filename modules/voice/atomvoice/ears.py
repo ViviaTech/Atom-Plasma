@@ -52,10 +52,11 @@ class Wake:
 class Spotter:
     """Any name as the wake word, no "hey" needed: sherpa-onnx's keyword spotter (a 3M-parameter streaming
     transducer on ARPAbet phones, ~3% of a core) listens for the name as its pronouncing dictionary says it, plus
-    close variants. Same face as Wake: score() is 1 on a hit. sensitivity = the wake_threshold setting (0..1,
-    higher = fewer false wakes)."""
+    close variants and the Spanish and Portuguese ways to say it (text.keyword_lines). Same face as Wake: score()
+    is 1 on a hit. sensitivity = the wake_threshold setting (0..1, higher = fewer false wakes)."""
 
     MODEL = "epoch-13-avg-2-chunk-8-left-64"           # (the 8-frame chunks: it hears the name sooner)
+    PATHS = 6               # (beam width: at 4 the Spanish lines crowded out English ones, at 8 near-misses woke it)
 
     def __init__(self, name, sensitivity=0.5):
         import sherpa_onnx as so
@@ -77,7 +78,8 @@ class Spotter:
         self.k = so.KeywordSpotter(
             tokens=str(d / "tokens.txt"), encoder=str(d / f"encoder-{m}.int8.onnx"), decoder=str(d / f"decoder-{m}.onnx"),
             joiner=str(d / f"joiner-{m}.int8.onnx"), num_threads=1, keywords_file=str(kw), keywords_score=2.0,
-            keywords_threshold=round(0.3 * min(max(float(sensitivity), 0.05), 1.0), 3), provider="cpu")
+            keywords_threshold=round(0.3 * min(max(float(sensitivity), 0.05), 1.0), 3), provider="cpu",
+            max_active_paths=self.PATHS)
         self.threshold = 0.5
         self.stream = self.k.create_stream()
         log.info("listening for %r: %s", name, " | ".join(line.rsplit(" @", 1)[0] for line in lines))

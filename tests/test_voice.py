@@ -389,13 +389,171 @@ class WakeName(unittest.TestCase):
         self.assertIsNone(text.pronounce("ab", lex))                     # (never from single letters)
         self.assertEqual(text.keyword_lines("Mister Robot", lex)[0], "M IH1 S T ER0 R OW1 B AA2 T @MISTER_ROBOT")
         self.assertEqual(text.keyword_lines("Zxq", lex), [])
-        self.assertLessEqual(len(text.keyword_lines("Neutrino Neutrino Neutrino", lex)), 8)
+        self.assertLessEqual(len(text.keyword_lines("Neutrino Neutrino Neutrino", lex)), 8 + 3)  # (+ its readings)
+
+    def test_spanish_and_portuguese_ways_to_say_it(self):
+        """The spotter's phones are English: the name's Spanish and Portuguese readings are added as its English
+        ear hears them (measured: "neu" = OW, a tapped r after t = D or a dental TH R, the first syllable leaned),
+        after the English lines, which stay as they were."""
+        lex = {"NEUTRINO": "N UW0 T R IY1 N OW0"}
+        self.assertEqual(text.spelled_readings("Neutrino", "es"),
+                         ["N OW1 D IY1 N OW0", "N OW1 TH R IY1 N OW0", "N OW1 T R IY1 N OW0"])
+        lines = text.keyword_lines("Neutrino", lex)
+        self.assertEqual(lines[:4], ["N UW0 T R IY1 N OW0 @NEUTRINO", "N UW1 T R IY1 N OW0 @NEUTRINO",
+                                     "N Y UW0 T R IY1 N OW0 @NEUTRINO", "N Y UW1 T R IY1 N OW0 @NEUTRINO"])
+        self.assertIn("N AH0 T R IY1 N OW0 @NEUTRINO", lines)          # (run on after "Olá": n'trino)
+        for spanish in ("N OW1 D IY1 N OW0", "N OW1 TH R IY1 N OW0", "N OW1 T R IY1 N OW0"):
+            self.assertIn(f"{spanish} @NEUTRINO", lines)
+        self.assertEqual(len(lines), len(set(lines)))                   # (Portuguese says it alike: no repeats)
+        # spelling rules: stress by accent or ending, digraphs, Portuguese nasals and sibilants
+        self.assertEqual(text.spelled_readings("Ramón", "es")[0], "R AA1 M OW1 N")
+        self.assertEqual(text.spelled_readings("Clara", "es")[:2], ["K L AA1 D AA0", "K L AA1 R AA0"])
+        self.assertEqual(text.spelled_readings("Guillermo", "es")[0], "G IY1 Y EH1 R M OW0")
+        self.assertEqual(text.spelled_readings("Quique", "es"), ["K IY1 K EH0"])
+        self.assertEqual(text.spelled_readings("João", "pt"), ["ZH OW1 AW1 N"])
+        self.assertEqual(text.spelled_readings("Luísa", "pt"), ["L W IY1 Z AH0"])
+        self.assertEqual(text.spelled_readings("Zxq", "es"), [])
+        # a name the English dictionary lacks still gets its spoken readings, labelled without accents
+        self.assertEqual(text.keyword_lines("Ramón", {}), ["R AA1 M OW1 N @RAMON", "R AH1 M AO1 N @RAMON"])
+
+    def test_spanish_and_portuguese_greetings_and_spellings(self):
+        for said, rest in (("Oye Neutrino, pon música.", "pon música."),
+                           ("Hola Nutrino qué hora es", "qué hora es"),
+                           ("O la neutrino, ¿qué tiempo hace hoy", "¿qué tiempo hace hoy"),   # (Hola as two words)
+                           ("O i neutrino por música", "por música"),
+                           ("Neutríno, ¿qué hora es?", "¿qué hora es?"),
+                           ("Ó Neutrino, como está o tempo?", "como está o tempo?"),
+                           ("Olá Netrino, abre o navegador.", "abre o navegador.")):
+            self.assertEqual(text.strip_wake(said, "Neutrino"), rest, said)
+        for kept in ("Oye, pon música.", "Hola, ¿qué tal?", "O nosso treino começa às oito.",
+                     "Nosotros no tiramos nada."):
+            self.assertEqual(text.strip_wake(kept, "Neutrino"), kept)
+        self.assertEqual(text.strip_wake("Oye Jarvis, pon música"), "pon música")
+        self.assertEqual(text.strip_wake("Ramon, qué hora es", "Ramón"), "qué hora es")
+        # the spotter woke it late: the cut goes after the name, however it was spelled
+        tokens = [" Ho", "la", " Neu", "trí", "no", ",", " qué", " ho", "ra", " es"]
+        times = [0.2, 0.3, 0.5, 0.6, 0.7, 0.8, 1.0, 1.1, 1.2, 1.3]
+        self.assertEqual(text.words_after(tokens, times, 1.4, "Neutrino", named=True), "qué hora es")
 
     def test_launcher_fetches_the_spotter_only_for_other_names(self):
         self.assertNotIn("kws", cli.needed_models({"name": "Jarvis", "voice": "supertonic:5"}))
         self.assertIn("kws", cli.needed_models({"name": "Neutrino", "voice": "supertonic:5"}))
         spec = json.loads((VOICE / "models.json").read_text())["kws"]
         self.assertEqual(len(spec["sha256"]), 64)
+
+
+class WakeVariants(unittest.TestCase):
+    """name_span: phonetic en/es/pt matching + small Neutrino variants table, shared by strip_wake and words_after."""
+
+    def test_name_span_positives_per_language(self):
+        cases = (
+            # English
+            ("Neutrino, open YouTube", (0, 1)),
+            ("Hey New Trino", (1, 3)),
+            ("Hey New Trino, open YouTube", (1, 3)),
+            ("Noo trino, pause the music", (0, 2)),
+            ("New tree no, check weather", (0, 3)),
+            ("Hey new tree know, open it", (1, 4)),
+            ("Knew trino, stop", (0, 2)),
+            ("Now trino, help me", (0, 2)),
+            # Spanish
+            ("Neutrino, puedes abrir YouTube", (0, 1)),
+            ("Hola Nutrino, qué hora es", (1, 2)),
+            ("Oye Neutrinito, pon música", (1, 2)),
+            ("Hola Neotrino, abre el navegador", (1, 2)),
+            ("Oye no treno, qué tiempo hace", (1, 3)),
+            ("Hola no drino, para", (1, 3)),
+            # Portuguese
+            ("Han o trino, can you please ano YouTube", (0, 3)),
+            ("Olá Netrino, abre o navegador.", (1, 2)),
+            ("Ó Neutrinu, como está o tempo?", (1, 2)),
+            ("Oi Neutrininho, liga a luz", (1, 2)),
+            ("Neutrinho, abre o YouTube", (0, 1)),
+            ("Não trino, abre o navegador", (0, 2)),
+            ("On the trino, abre o YouTube", (0, 3)),
+            # Overlap and earliest-match rules
+            ("Neutrino, o tempo hoje", (0, 1)),
+            ("Neutrino, what is a neutrino?", (0, 1)),
+            # Consciously accepted ES/PT near-homophone (STT outputs "No trino" for Neutrino)
+            ("No trino, open YouTube", (0, 2)),
+        )
+        for transcript, expected in cases:
+            self.assertEqual(text.name_span(transcript, "Neutrino"), expected, transcript)
+
+    def test_name_span_any_name_and_jarvis(self):
+        for transcript, name, expected in (
+            ("Hey Jarvis, status", "Jarvis", (1, 2)),
+            ("J.A.R.V.I.S., status", "Jarvis", (0, 1)),
+            ("Hey Travis, play music", "Jarvis", (1, 2)),
+            ("Service, restart the shell", "Jarvis", (0, 1)),
+            ("Hearvis, stop", "Jarvis", (0, 1)),
+            ("Jarbis, stop", "Jarvis", (0, 1)),
+            ("Jarvisito, stop", "Jarvis", (0, 1)),
+            ("Hey Klara, lights off", "Clara", (1, 2)),
+            ("Clarinha, abre a janela", "Clara", (0, 1)),
+            ("Oye Clarita, pon música", "Clara", (1, 2)),
+            ("Ramoncito, qué hora es", "Ramón", (0, 1)),
+            ("Ramonzinho, que horas são", "Ramón", (0, 1)),
+            ("Hey Fri day, play music", "Friday", (1, 3)),
+            ("Sofia, what time is it", "Sophia", (0, 1)),
+            ("Oye Kike, para", "Quique", (1, 2)),
+            ("Hey Miss ter Robot, status", "Mister Robot", (1, 4)),
+        ):
+            self.assertEqual(text.name_span(transcript, name), expected, f"{transcript!r} ({name})")
+
+    def test_name_span_negatives(self):
+        for transcript in (
+            "Nutrition facts, please.",
+            "New tab please.",
+            "Open the browser.",
+            "neutral",
+            "Newton",
+            "No, Dino, I don't think so",
+            "Nosotros no tiramos nada.",
+            "O nosso treino começa às oito.",
+            "No treino de hoje corri muito.",
+            "O neutro fica no meio.",
+            "What is a neutron star?",
+            "A new train is arriving soon.",
+            "A new tree in the park.",
+            "La nutrición es muy importante.",
+            "A nutrição é muito importante.",
+            "Όριο τρίγ",
+            "",
+            "   ",
+        ):
+            self.assertIsNone(text.name_span(transcript, "Neutrino"), transcript)
+
+    def test_strip_wake_and_words_after_real_transcripts(self):
+        self.assertEqual(text.strip_wake("Han o trino, can you please ano YouTube", "Neutrino"),
+                         "can you please ano YouTube")
+        self.assertEqual(text.strip_wake("Hey New Trino", "Neutrino"), "")
+        self.assertEqual(text.strip_wake("Hey New Trino, open YouTube", "Neutrino"), "open YouTube")
+        self.assertEqual(text.strip_wake("Neutrino, puedes abrir YouTube", "Neutrino"), "puedes abrir YouTube")
+        self.assertEqual(text.strip_wake("Neutrino, o tempo hoje", "Neutrino"), "o tempo hoje")
+        self.assertEqual(text.strip_wake("What is a neutrino?", "Neutrino"), "What is a neutrino?")
+        self.assertEqual(text.strip_wake("Hey Travis, play music", "Jarvis"), "play music")
+        self.assertEqual(text.strip_wake("Service, restart the shell", "Jarvis"), "restart the shell")
+        self.assertEqual(text.strip_wake("Service, restart the shell", "Neutrino"), "Service, restart the shell")
+        # words_after(named=True): 3-word split and a 2-word split straddling t
+        tokens = [" Han", " o", " trino", ",", " can", " you", " open", " YouTube"]
+        times = [0.2, 0.4, 0.6, 0.7, 1.0, 1.1, 1.3, 1.5]
+        self.assertEqual(text.words_after(tokens, times, 1.2, "Neutrino", named=True), "can you open YouTube")
+        tokens2 = [" Hey", " New", " Trino", " what", " time"]
+        times2 = [0.2, 0.4, 0.7, 0.9, 1.1]
+        self.assertEqual(text.words_after(tokens2, times2, 0.5, "Neutrino", named=True), "what time")
+
+    def test_variants_table_and_tapped_flap_line(self):
+        self.assertEqual(set(text.NEUTRINO_VARIANTS), {"en", "es", "pt"})
+        total = sum(len(v) for v in text.NEUTRINO_VARIANTS.values())
+        self.assertGreater(total, 0)
+        self.assertLess(total, 25)
+        for lang, variants in text.NEUTRINO_VARIANTS.items():
+            self.assertTrue(variants, lang)
+            for v in variants:
+                self.assertEqual(text.name_span(v, "Neutrino"), (0, len(v.split())), f"{lang}: {v}")
+        lines = text.keyword_lines("Neutrino", {"NEUTRINO": "N UW0 T R IY1 N OW0"})
+        self.assertIn("N UW1 D IY1 N OW0 @NEUTRINO", lines)
 
 
 class Pauses(unittest.TestCase):

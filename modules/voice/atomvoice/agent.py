@@ -35,6 +35,7 @@ from .claude_code import CodeBrain
 from .ears import Spotter, Stt, Turn, Vad, Wake
 from .endpoint import VAD_ON, Endpoint
 from .endpoint import preset as pause_preset
+from .guard import judge
 from .jobs import Jobs
 from .mouth import Mouth, Voice, voice_for
 from .text import guess_language, is_yes, strip_wake
@@ -91,6 +92,8 @@ class Agent:
         self.heard_language = self.cfg.get("language") or "en"   # what they last spoke: the answers follow it
         self.ep = None                  # capture: the pause rules for this utterance (endpoint.Endpoint)
         self.carry = ""                 # capture: what was heard before a pause that wasn't the end after all
+        self.by_name = False            # capture: the keyword spotter woke it (guard.judge checks those are for it)
+        self.seen = ""                  # capture: the raw transcript of the segments before a pause that went on
         self.turn_seq = 0               # the request the worker may answer (a resumed request supersedes it)
         self.grace = None               # busy: {"until", "seq", "text", "voiced"} right after a request ended
         self.muted = False
@@ -162,7 +165,7 @@ class Agent:
                 return                                  # (it heard itself say its own name)
             log.info("wake word (%.2f)", score)
             self.wake.reset()
-            self.wake_up()
+            self.wake_up(by_name=isinstance(self.wake, Spotter))
             return
         if mode == "busy" and self.grace and self._grace_frame(frame):
             return
@@ -209,8 +212,10 @@ class Agent:
         self.begin_capture("command", ONSET_S, preroll=True, carry=g["text"])
         return True
 
-    def wake_up(self):
-        """The wake word, Meta+Alt+J or `atom-voice wake`: stop whatever it's doing and listen."""
+    def wake_up(self, by_name=False):
+        """The wake word, Meta+Alt+J or `atom-voice wake`: stop whatever it's doing and listen. by_name = the keyword
+        spotter heard its name (a looser ear than the trained Jarvis model or the hotkey): what follows is checked to
+        be a request for it (guard.judge) before it answers."""
         self.load_heavy()
         threading.Thread(target=self.brain.warm, name="warm", daemon=True).start()
         self.interrupt()
@@ -221,9 +226,9 @@ class Agent:
         self.in_conversation = True
         self.grace = None
         if isinstance(self.wake, Spotter):   # (it hears the name ~0.7 s late: the request may have begun)
-            self.begin_capture("command", ONSET_S, preroll=True, cut=True, preroll_s=2.0, named=True)
+            self.begin_capture("command", ONSET_S, preroll=True, cut=True, preroll_s=2.0, named=True, by_name=by_name)
         else:
-            self.begin_capture("command", ONSET_S, preroll=True, skip=_frames(0.3), cut=True)
+            self.begin_capture("command", ONSET_S, preroll=True, skip=_frames(0.3), cut=True, by_name=by_name)
 
     def new_cancel(self):
         """A fresh cancel flag for the next answer or announcement (an old one stays set, so a stale answer
@@ -305,7 +310,7 @@ class Agent:
 
     # ---------------------------------------------------------------- capturing an utterance
     def begin_capture(self, purpose, onset_s, preroll=False, skip=0, cut=False, carry="", preroll_s=0.64,
-                      named=False):
+                      named=False, by_name=False):
         """Listen for an utterance. preroll = start with the last `preroll_s` (the words may have begun already);
         cut = after a wake: words that began before this moment are the wake phrase, so they're dropped (named:
         everything up to the name is);
@@ -314,6 +319,8 @@ class Agent:
         with self.lock:
             self.grace = None
             self.carry = carry
+            self.by_name = by_name
+            self.seen = ""
             if not carry:
                 self.vad.reset()
             pre = np.concatenate(list(self.preroll)[-_frames(preroll_s):]) if preroll and self.preroll else np.zeros(int(RATE * 0.4),
@@ -399,6 +406,7 @@ class Agent:
             self.final = (full, text)
             return False
         log.info("heard so far: %r (it ends mid-sentence: listening on)", text)
+        self.seen = f"{self.seen} {full}".strip()         # (the name is in this part only: the guard needs it)
         self.carry = f"{self.carry} {strip_wake(text, self.name)}".strip()
         self.cut_at = None
         self.stt.begin(np.zeros(int(RATE * 0.3), np.float32))
@@ -415,6 +423,7 @@ class Agent:
             self.final = None
             self.backlog = None
             purpose, self.purpose = self.purpose, None
+            by_name, seen = self.by_name, self.seen
             self.mode = "busy"
         heard = strip_wake(text, self.name)
         log.info("heard: %r%s", text, f" (with the wake phrase: {full!r})" if full != text else "")
@@ -422,6 +431,13 @@ class Agent:
         if carry:
             heard = f"{carry} {heard}".strip() if heard else carry   # (a cough after the pause: the request stands)
         self._log_turn(purpose, heard, carry)
+        if purpose == "command" and len(heard) >= 2 and self.cfg.get("guard", True):
+            verdict = judge(f"{seen} {full}".strip(), heard, self.name, by_name)
+            if not verdict.answer:                  # (noise, a story, talk to somebody else: it stays quiet)
+                log.info("not for me (%s): %r", verdict.why, heard)
+                self.heard = ""
+                self.end_conversation()
+                return
         self.heard = heard
         self.heard_language = guess_language(heard, self.heard_language)
         if purpose == "confirm":
