@@ -541,11 +541,38 @@ def plasmashell_restarts():
         return 0
 
 
+def _running_daemons():
+    """Currently-active long-running Atom user services (skipping oneshots and the updater itself)."""
+    from . import modules
+    cands = list((ROOT / "systemd").glob("*.service"))
+    for m in modules.discover():
+        cands += [Path(u) for u in m["systemd_paths"] if str(u).endswith(".service")]
+    out, seen = [], set()
+    for p in cands:
+        if p.name in seen or p.name in (UNIT + ".service", "atom-plasma-updater.service"):
+            continue
+        seen.add(p.name)
+        try:
+            if "Type=oneshot" in p.read_text():
+                continue
+        except OSError:
+            continue
+        r = util.run("systemctl", "--user", "is-active", p.name, quiet=True)
+        if r is not None and r.stdout.strip() == "active":
+            out.append(p.name)
+    return out
+
+
 def restart_shell():
     if DRY:
         return
+    from . import kwin
+    util.run("systemctl", "--user", "daemon-reload", quiet=True)
     util.run("systemctl", "--user", "reset-failed", "plasma-plasmashell.service", quiet=True)
     util.run("systemctl", "--user", "restart", "plasma-plasmashell.service", quiet=True, timeout=60)
+    kwin.start_scripts(reload=True)
+    for unit in _running_daemons():
+        util.run("systemctl", "--user", "restart", unit, quiet=True, timeout=30)
 
 
 def verify():

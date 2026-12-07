@@ -86,6 +86,13 @@ def checks():
         loaded = r is not None and r.stdout.strip() == "true"
         out.append((loaded == on, f"KWin script {name} " + ("running" if loaded else "not running"),
                     "rice.py setup (or: qdbus6 org.kde.KWin /Scripting org.kde.kwin.Scripting.start)"))
+        if name == "rice_islands" and on and loaded:
+            connected = kwin.islands_connected()
+            if connected is not None:
+                out.append((connected,
+                            "KWin script rice_islands reaches plasmashell"
+                            + ("" if connected else " (Bus 'bar' is empty — stale KWin script in memory?)"),
+                            "rice.py setup"))
     cfg = util.settings()
     mod_units = modules.all_module_units()
     inactive = modules.inactive_units() | {"atom-plasma-updater.service"}

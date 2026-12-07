@@ -214,6 +214,7 @@ Item {
         locate()
         covered = coveredNow()
         apply(choose(), false)
+        resend.restart()
     }
     // switched off: every bar shows again
     Component.onDestruction: {

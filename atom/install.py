@@ -300,8 +300,14 @@ def install(dry=False):
         p.link(UNITS / f.name, f)
     p.write(DROPIN, DROPIN_TEXT, ours_marker=("Atom Desktop", "Atom Plasma"))
     p.write(KSPLASH_DROPIN, KSPLASH_DROPIN_TEXT, ours_marker=("Atom Desktop", "Atom Plasma"))
+    rebuilt_native = False
     if native_stale():                  # (missing, or a pull brought new sources)
         p.run(str(ROOT / "pkg/atom-native/build.sh"))
+        rebuilt_native = True
+    if kwin.scripts_need_reload(force=rebuilt_native):
+        p.done.append("reload KWin scripts")
+        if not dry:
+            kwin.start_scripts(reload=True)
     if caps.feature("gamepad", cfg) and pad_im_stale():     # (also sets it as KWin's input method, if none is)
         p.run(str(ROOT / "pkg/atom-pad-im/build.sh"))
     if settings_stale():                # Atom Settings C++ host

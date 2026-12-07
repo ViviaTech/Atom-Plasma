@@ -1,6 +1,13 @@
 """KWin: the window border colours that follow each screen's palette (apply_kwin, on every re-theme), and
 the rest of the window chrome, set once by setup_chrome() (`rice.py setup`): those aren't palette-driven,
 so a change made in System Settings stays changed until setup runs again."""
+import hashlib
+import json
+import os
+import shutil
+import tempfile
+from pathlib import Path
+
 from . import kde, palette, tokens, util
 from .util import HOME, ROOT, STATE
 
@@ -29,14 +36,138 @@ def packages():
     return out
 
 
-def start_scripts():
-    """The rice's KWin scripts switched on (or off) in kwinrc, then loaded: KWin's Scripting.start loads the
-    enabled scripts that aren't running yet; one switched off is unloaded by name."""
+def _stage_root():
+    base = os.environ.get("XDG_RUNTIME_DIR") or tempfile.gettempdir()
+    return Path(base) / "atom-kwin"
+
+
+def _script_digest(pkg_dir):
+    """Short content hash of a KWin script package's contents/ tree."""
+    contents = pkg_dir / "contents"
+    h = hashlib.sha256()
+    if contents.is_dir():
+        for f in sorted(p for p in contents.rglob("*") if p.is_file()):
+            h.update(f.relative_to(contents).as_posix().encode())
+            h.update(b"\0")
+            h.update(f.read_bytes())
+            h.update(b"\0")
+    return h.hexdigest()[:12]
+
+
+def _stage_script(name):
+    """Copy kwin/<name>/contents into a content-hashed directory under $XDG_RUNTIME_DIR/atom-kwin/.
+    KWin's shared QQmlEngine caches compiled DeclarativeScript components by file URL for the lifetime
+    of kwin_wayland, so unloading and calling Scripting.start() on the same ~/.local/share/kwin/scripts/
+    path keeps executing the old QML in memory. Staging under a content-hashed directory gives KWin a new
+    URL whenever the script changes while keeping `main.qml`'s basename and any sibling files intact."""
+    pkg_dir = ROOT / "kwin" / name
+    meta = util.load_json(pkg_dir / "metadata.json") or {}
+    api = str(meta.get("X-Plasma-API") or "")
+    main_rel = str(meta.get("X-Plasma-MainScript") or ("ui/main.qml" if api == "declarativescript" else "code/main.js"))
+    contents = pkg_dir / "contents"
+    if not (contents / main_rel).is_file():
+        return None, api
+    digest = _script_digest(pkg_dir)
+    root = _stage_root()
+    root.mkdir(parents=True, exist_ok=True)
+    target = root / f"{name}-{digest}"
+    if not (target / main_rel).is_file():
+        tmp = root / f".{name}-{digest}.{os.getpid()}"
+        shutil.rmtree(tmp, ignore_errors=True)
+        shutil.copytree(contents, tmp)
+        try:
+            tmp.rename(target)
+        except OSError:
+            shutil.rmtree(tmp, ignore_errors=True)
+    for old in root.glob(f"{name}-*"):
+        if old != target:
+            if old.is_dir():
+                shutil.rmtree(old, ignore_errors=True)
+            else:
+                old.unlink(missing_ok=True)
+    return target / main_rel, api
+
+
+def islands_connected():
+    """Does KWin's rice_islands script reach plasmashell's /Atom Bus?
+    True: Bus 'bar' holds a screen report; False: /Atom answered 'null' (stale or disconnected script);
+    None: plasmashell /Atom isn't reachable (headless/CI or plasmashell stopped)."""
+    r = util.run("qdbus6", "org.kde.plasmashell", "/Atom", "org.viviatech.Atom.Peek", "bar", quiet=True)
+    if r is None or r.returncode != 0:
+        return None
+    try:
+        data = json.loads(r.stdout.strip() or "null")
+    except ValueError:
+        return False
+    return isinstance(data, dict) and "screen" in data
+
+
+def _kwin_started_at():
+    """Epoch seconds when plasma-kwin_wayland.service started (None when unavailable)."""
+    r = util.run("systemctl", "--user", "show", "-p", "MainPID", "--value",
+                 "plasma-kwin_wayland.service", quiet=True)
+    if r is None or r.returncode != 0:
+        return None
+    try:
+        pid = int(r.stdout.strip())
+        return Path(f"/proc/{pid}").stat().st_mtime if pid > 0 else None
+    except (ValueError, OSError):
+        return None
+
+
+def scripts_need_reload(force=False):
+    """True when KWin is running one of our enabled scripts and it is out of date or disconnected from
+    plasmashell (so `rice.py install` should reload it)."""
+    loaded = []
+    for name, on in KWIN_SCRIPTS.items():
+        if not on:
+            continue
+        r = util.run("qdbus6", "org.kde.KWin", "/Scripting", "org.kde.kwin.Scripting.isScriptLoaded", name, quiet=True)
+        if r is not None and r.returncode == 0 and r.stdout.strip() == "true":
+            loaded.append(name)
+    if not loaded:
+        return False
+    if force:
+        return True
+    if "rice_islands" in loaded and islands_connected() is False:
+        return True
+    kwin_at = _kwin_started_at()
+    stage = _stage_root()
+    for name in loaded:
+        pkg_dir = ROOT / "kwin" / name
+        contents = pkg_dir / "contents"
+        if not contents.is_dir():
+            continue
+        digest = _script_digest(pkg_dir)
+        staged = stage / f"{name}-{digest}"
+        if staged.is_dir():
+            continue
+        if stage.is_dir() and any(stage.glob(f"{name}-*")):
+            return True
+        if kwin_at is not None:
+            newest = max((f.stat().st_mtime for f in contents.rglob("*") if f.is_file()), default=0.0)
+            if newest > kwin_at:
+                return True
+    return False
+
+
+def start_scripts(reload=False):
+    """The rice's KWin scripts switched on (or off) in kwinrc, then loaded.
+    With reload=True, enabled scripts are unloaded and loaded from a content-hashed staged path so KWin's
+    QQmlEngine component cache never keeps running an older version in memory, then started via
+    Scripting.start (which calls run() in-process without racing unloadScript's deleteLater())."""
     kde.kde_set("kwinrc", {"Plugins": {f"{s}Enabled": on for s, on in KWIN_SCRIPTS.items()}})
-    util.run("qdbus6", "org.kde.KWin", "/Scripting", "org.kde.kwin.Scripting.start")
     for s, on in KWIN_SCRIPTS.items():
         if not on:
-            util.run("qdbus6", "org.kde.KWin", "/Scripting", "org.kde.kwin.Scripting.unloadScript", s)
+            util.run("qdbus6", "org.kde.KWin", "/Scripting", "org.kde.kwin.Scripting.unloadScript", s, quiet=True)
+        elif reload:
+            util.run("qdbus6", "org.kde.KWin", "/Scripting", "org.kde.kwin.Scripting.unloadScript", s, quiet=True)
+            staged, api = _stage_script(s)
+            if staged:
+                method = "loadDeclarativeScript" if api == "declarativescript" else "loadScript"
+                util.run("qdbus6", "org.kde.KWin", "/Scripting", f"org.kde.kwin.Scripting.{method}",
+                         str(staged), s, quiet=True)
+    util.run("qdbus6", "org.kde.KWin", "/Scripting", "org.kde.kwin.Scripting.start", quiet=True)
 
 
 def effects(method, *args):
@@ -90,7 +221,7 @@ def setup_chrome():
             continue
         link.parent.mkdir(parents=True, exist_ok=True)
         link.symlink_to(src)
-    start_scripts()
+    start_scripts(reload=True)
     loaded = set(effects("loadedEffects").stdout.split())
     for e, on in KWIN_EFFECTS.items():
         if on != (e in loaded):
