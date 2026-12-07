@@ -52,7 +52,7 @@ L="$N/out/plasmashell.log"
 fail=0
 check() { if grep -q -- "$2" "$3"; then echo "ok   $1"; else echo "FAIL $1"; fail=1; fi; }
 check "the rice's looks applied" 'applied True' "$N/out/app.log"
-check "meters share one island" "'claudeusage', 'sysstats'" "$N/out/app.log"
+check "meters share one island" "'claudeusage', 'geminiusage', 'sysstats'" "$N/out/app.log"
 check "status, tiling and power share one" "'status', 'tiling', 'session'" "$N/out/app.log"
 # (Colorizer logs each preset it reads, in order)
 seq=$(grep -o 'Reading preset: [^ ]*' "$L" | sed 's/.*-//' | tr '\n' ' ')

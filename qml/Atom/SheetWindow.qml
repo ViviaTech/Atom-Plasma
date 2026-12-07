@@ -63,6 +63,7 @@ Window {
         function onKindChanged() { win.sync() }
         function onScreenChanged() { win.sync() }
         function onAnchorChanged() { if (win.mine) win.sync() }
+        function onPanelsChanged() { if (win.mine && sheet.phase === "closed") win.sync() }
     }
 
     Sheet {

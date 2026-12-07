@@ -33,7 +33,7 @@ from a small KWin script this loads (Focus over D-Bus). Typing: a key of the act
 says which key makes which character), anything else through Atom Pad's input method (pkg/atom-pad-im: KWin
 starts it and lets it commit text into the focused field), or, where that can't (an app without text-input
 support), the clipboard, which gets its own back.
-D-Bus: org.zinoxx.AtomPad /Pad: Shell, Osk, Focus, Key, Text, Layout, Status, Mode.
+D-Bus: org.viviatech.AtomPad /Pad: Shell, Osk, Focus, Key, Text, Layout, Status, Mode.
 Settings (settings.json "pad", all optional): speed (pointer px/s at full tilt, 1700), scroll (wheel notches/s,
 18), deadzone (0.14).
 """
@@ -49,7 +49,7 @@ from pathlib import Path
 HOME = Path.home()
 CACHE = HOME / ".cache/rice"
 LAYOUT_FILE = CACHE / "pad-keyboard.json"       # the on-screen keyboard reads it (WatchedJson)
-NAME = IFACE = "org.zinoxx.AtomPad"
+NAME = IFACE = "org.viviatech.AtomPad"
 PATH = "/Pad"
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
@@ -207,7 +207,7 @@ function report() {
     const w = workspace.activeWindow;
     const info = w ? { cls: String(w.resourceClass || ""), name: String(w.resourceName || ""), pid: w.pid || 0,
                        full: !!w.fullScreen, caption: String(w.caption || "") } : {};
-    callDBus("org.zinoxx.AtomPad", "/Pad", "org.zinoxx.AtomPad", "Focus", JSON.stringify(info));
+    callDBus("org.viviatech.AtomPad", "/Pad", "org.viviatech.AtomPad", "Focus", JSON.stringify(info));
 }
 function hook(w) {
     if (!w || seen[w.internalId]) return;
@@ -226,7 +226,7 @@ function where() {
     const name = o ? String(o.name || "") : "";
     if (name === screen) return;
     screen = name;
-    callDBus("org.zinoxx.AtomPad", "/Pad", "org.zinoxx.AtomPad", "Screen", name);
+    callDBus("org.viviatech.AtomPad", "/Pad", "org.viviatech.AtomPad", "Screen", name);
 }
 workspace.cursorPosChanged.connect(where);
 workspace.windowActivated.connect(where);
@@ -271,7 +271,7 @@ def run():
 
     def post(data):
         """A message to the shell (Atom Bus topic "pad": the on-screen keyboard, the power page)."""
-        call("org.kde.plasmashell", "/Atom", "org.zinoxx.Atom", "Post", "pad", json.dumps(data), sig="ss")
+        call("org.kde.plasmashell", "/Atom", "org.viviatech.Atom", "Post", "pad", json.dumps(data), sig="ss")
 
     class Pad:
         """One controller: its axes by role, its face buttons by place."""
@@ -863,8 +863,8 @@ def run():
             """Into the focused text field through Atom Pad's input method (pkg/atom-pad-im, KWin starts it):
             any character, no clipboard. False when it isn't running or no field has the focus."""
             try:
-                o = bus.get_object("org.zinoxx.AtomPadIM", "/IM", introspect=False)
-                return bool(o.Commit(text, dbus_interface="org.zinoxx.AtomPadIM", timeout=0.5))
+                o = bus.get_object("org.viviatech.AtomPadIM", "/IM", introspect=False)
+                return bool(o.Commit(text, dbus_interface="org.viviatech.AtomPadIM", timeout=0.5))
             except dbus.DBusException:
                 return False
 
@@ -1018,7 +1018,7 @@ def run():
     def ask_shell():
         try:
             o = bus.get_object("org.kde.plasmashell", "/Atom", introspect=False)
-            st = json.loads(str(o.Peek("padShell", dbus_interface="org.zinoxx.Atom")) or "null") or {}
+            st = json.loads(str(o.Peek("padShell", dbus_interface="org.viviatech.Atom")) or "null") or {}
             d.shell, d.osk = st.get("kind", ""), bool(st.get("osk", False))
             d.apply_mode()
         except (dbus.DBusException, ValueError, AttributeError):

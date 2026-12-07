@@ -54,7 +54,7 @@ cp "$HOME/.config/kactivitymanagerdrc" "$N/config/" 2>/dev/null
 start_plasma 10
 qdbus6 org.kde.plasmashell /PlasmaShell org.kde.PlasmaShell.evaluateScript "desktops().forEach(d => { d.wallpaperPlugin = 'org.kde.image'; d.currentConfigGroup = ['Wallpaper', 'org.kde.image', 'General']; d.writeConfig('Image', 'file://$WALL') })" >/dev/null
 # the desk, as the rice adds it (atom/js/desks.js: a 1 px applet; its windows are layer-shell)
-qdbus6 org.kde.plasmashell /PlasmaShell org.kde.PlasmaShell.evaluateScript "desktops().forEach(d => { const g = screenGeometry(d.screen); if (!d.widgets('com.zinoxx.desk').length) d.addWidget('com.zinoxx.desk', g.width - 31, g.height - 31, 1, 1) })" >/dev/null
+qdbus6 org.kde.plasmashell /PlasmaShell org.kde.PlasmaShell.evaluateScript "desktops().forEach(d => { const g = screenGeometry(d.screen); if (!d.widgets('com.viviatech.desk').length) d.addWidget('com.viviatech.desk', g.width - 31, g.height - 31, 1, 1) })" >/dev/null
 python3 "$REPO/tools/nested/bar_looks.py" "$REPO" 260 "$PAL" >> "$N/out/app.log" 2>&1
 $F move 2200 700 wait 6000
 shot desk
@@ -72,5 +72,5 @@ chmod +x "$t/inner.sh"
 N=$(WALL="$wall" PAL="$pal" THICK="${thick:-64}" ATOM_NESTED_DIR="${XDG_RUNTIME_DIR:-/tmp}/atom-show" ATOM_NESTED_W=2560 ATOM_NESTED_H=1440 \
     ATOM_NESTED_SCALE=1.15 "$here/run.sh" --plasma "$t/appletsrc" "$t/inner.sh" 120 | tail -1)
 cp "$N"/out/*.png "$N/out/plasmashell.log" "$out"/ 2>/dev/null
-grep -E "Error|TypeError|ReferenceError|Cannot|Unable|not a type|is not defined" "$N/out/plasmashell.log" | grep -iE "zinoxx|Atom|Rice" | sort -u | head -10
+grep -E "Error|TypeError|ReferenceError|Cannot|Unable|not a type|is not defined" "$N/out/plasmashell.log" | grep -iE "viviatech|Atom|Rice" | sort -u | head -10
 echo "out: $out"

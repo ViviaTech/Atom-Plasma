@@ -143,7 +143,7 @@ class Lexicon:
         if parts:
             return _join([self.words[p] for p in parts]), " ".join(parts)
         if w.isalpha():
-            return self._guess(w), None                                     # Vivia, Zinoxx
+            return self._guess(w), None                                     # ViVia, Atom
         return None, None
 
     def _word(self, w, depth):
@@ -218,7 +218,7 @@ class Lexicon:
     def _guess(self, w):
         """Letter-to-sound for a name: rough, but better than the silence Kokoro gives it."""
         col = 0 if self.gb else 1
-        w = re.sub(r"([b-df-hj-np-tv-z])\1", r"\1", w)            # doubled consonants: zinoxx -> zinox
+        w = re.sub(r"([b-df-hj-np-tv-z])\1", r"\1", w)            # doubled consonants: koff -> kof
         out, i, stressed = [], 0, False
         while i < len(w):
             m = re.match(r"([aeiou])([b-df-hj-np-tv-z])e$", w[i:])  # a silent final e: kite, Kate

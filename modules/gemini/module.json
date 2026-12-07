@@ -1,16 +1,19 @@
 {
   "id": "gemini",
+  "tier": "optional",
   "name": "Gemini",
   "subtitle": "Horizon usage meter & Antigravity gravity waves",
   "icon": "auto_awesome",
   "accent": "#9b72cb",
   "bar_slot": "meters",
   "order": 20,
-  "plasmoid": "com.zinoxx.geminiusage",
+  "plasmoid": "com.viviatech.geminiusage",
   "portal_kind": "gemini",
   "desk": false,
   "capabilities": ["gemini"],
   "systemd": [],
+  "setup": "setup.py",
+  "lifecycle": ["enable", "disable", "install", "doctor"],
   "config": [
     {
       "key": "star_style",

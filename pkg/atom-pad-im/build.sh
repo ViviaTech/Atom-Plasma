@@ -19,8 +19,11 @@ mkdir -p "$bin"
 # replace, not overwrite in place: KWin may be running the old one
 cp "$out/atom-pad-im" "$bin/.atom-pad-im.new"
 mv -f "$bin/.atom-pad-im.new" "$bin/atom-pad-im"
-desktop="$HOME/.local/share/applications/org.zinoxx.atom-pad-im.desktop"
+desktop="$HOME/.local/share/applications/org.viviatech.atom-pad-im.desktop"
 mkdir -p "$(dirname "$desktop")"
+for old in "$HOME/.local/share/applications"/org.*.atom-pad-im.desktop; do
+    [ -e "$old" ] && [ "$old" != "$desktop" ] && rm -f "$old"
+done
 cat > "$desktop" <<EOF
 [Desktop Entry]
 Type=Application
@@ -32,10 +35,13 @@ NoDisplay=true
 X-KDE-Wayland-VirtualKeyboard=true
 EOF
 now=$(kreadconfig6 --file kwinrc --group Wayland --key InputMethod)
-if [ -z "$now" ] || [ "$now" = "$desktop" ]; then
-    kwriteconfig6 --file kwinrc --group Wayland --key InputMethod "$desktop" --notify
-    echo "KWin's input method: Atom Pad"
-else
-    echo "KWin already has an input method ($now): left as it is"
-fi
+case "$now" in
+    ""|"$desktop"|*.atom-pad-im.desktop)
+        kwriteconfig6 --file kwinrc --group Wayland --key InputMethod "$desktop" --notify
+        echo "KWin's input method: Atom Pad"
+        ;;
+    *)
+        echo "KWin already has an input method ($now): left as it is"
+        ;;
+esac
 echo "installed: $bin/atom-pad-im"

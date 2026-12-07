@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""The agenda for the bar's clock (com.zinoxx.clock): Portuguese holidays (offline, with Lisbon's 13 June)
+"""The agenda for the bar's clock (com.viviatech.clock): Portuguese holidays (offline, with Lisbon's 13 June)
 and the events of a Google Calendar read from its secret iCal address, recurring ones expanded. Cached in
 ~/.cache/rice/calendar.json (replaced whole, so widgets watching it see the change) and refreshed at most
 every 15 minutes. (Not "calendar.py": that would shadow Python's calendar module for every script here.)

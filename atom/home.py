@@ -1,4 +1,4 @@
-"""The launcher's own data (com.zinoxx.launcher, "Atom Home"), what Kicker's models don't carry:
+"""The launcher's own data (com.viviatech.launcher, "Atom Home"), what Kicker's models don't carry:
 
   games   Steam's art for the installed games (the library cache: cover, hero banner, logo, header), keyed
           by the desktop file Steam made for each game (Exec ... steam://rungameid/<appid>)

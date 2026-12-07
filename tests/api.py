@@ -13,15 +13,15 @@ from atom import (apps, boot, kde, layout, migrate, palette, panel, presets, scr
                   terminals, theme, tokens, util, vscode, walls)
 
 
-def _script(name, file):
-    spec = importlib.util.spec_from_file_location(name, ROOT / "bin" / file)
+def _script(name, rel):
+    spec = importlib.util.spec_from_file_location(name, ROOT / rel)
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
     return module
 
 
-update_check = _script("update_check", "update-check.py")
-clawd_intent = _script("clawd_intent", "clawd-intent.py")
+update_check = _script("update_check", "modules/update-check/bin/update-check.py")
+clawd_intent = _script("clawd_intent", "modules/claude/bin/clawd-intent.py")
 
 # palette
 analyse = palette.analyse

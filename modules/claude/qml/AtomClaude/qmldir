@@ -1,0 +1,6 @@
+module AtomClaude
+Clawd 1.0 Clawd.qml
+ClaudeUsage 1.0 ClaudeUsage.qml
+ClaudeActivity 1.0 ClaudeActivity.qml
+ClaudeAsk 1.0 ClaudeAsk.qml
+DeskClockOverlay 1.0 DeskClockOverlay.qml

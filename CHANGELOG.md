@@ -106,7 +106,7 @@
   optional widgets can be toggled and configured independently or extended with custom user modules.
 - Factored Claude + Clawd into an independent module with per-feature toggles (roof mascot, desk clock mascot,
   80% / 95% alerts) and reduced idle popup refresh rate to eliminate 1 Hz bar flicker.
-- Added the Gemini usage module (`com.zinoxx.geminiusage`): horizon usage meter, selectable Gemini gradient or
+- Added the Gemini usage module (`com.viviatech.geminiusage`): horizon usage meter, selectable Gemini gradient or
   4-colour star, and live event-driven Antigravity gravity waves driven by Gemini CLI hooks (`bin/gemini-hook.sh`, with
   Python fallback when `jq` is absent) and T3 Code session activity (`bin/t3-activity.py`).
 

@@ -58,6 +58,9 @@
     rice.py displays [--json|--fix|--ask]
                              the monitors: identity, size, UI size, whether they're arranged soundly (overlaps,
                              gaps); --fix applies the proposed arrangement, --ask offers it in a notification
+    rice.py tv-focus [on|off|toggle|status|sync] [--tv ID|CONN|NAME] [--keep-windows] [--rgb]
+                             TV focus mode: disable all non-TV displays (saving & restoring the layout and
+                             windows) so the TV gets the stage (bin/tv-focus.py)
     rice.py preset save|load|delete <name>
                              presets: every screen's wallpaper (and the one that drives the
                              theme) under a short name, to switch whole looks at once
@@ -86,7 +89,7 @@ Writes / applies:
     ~/.local/state/rice/palette.json            global palette (last wallpaper picked)
     ~/.local/state/rice/palette-<output>.json   per-screen palette for the widgets on that bar, with
                                                 `_layout` (where the desktop clock and music card sit on that
-                                                wallpaper) and `_desk` (com.zinoxx.desk)
+                                                wallpaper) and `_desk` (com.viviatech.desk)
     ~/.local/share/color-schemes/Rice{A,B}.colors  KDE colour scheme (alternated so
                                                 Plasma always sees a "new" scheme)
     ~/.local/share/konsole/Rice-<hash>.*        Konsole scheme + profile, hot-swapped into open sessions
@@ -115,7 +118,7 @@ from atom import displays, presets, screens, theme, tiling, util, walls
 
 def launcher_styles():
     """The launcher's styles: simplified (its Stage.qml) and every ui/styles/NAME/ holding a Stage.qml."""
-    d = util.ROOT / "plasmoids/com.zinoxx.launcher/contents/ui/styles"
+    d = util.ROOT / "plasmoids/com.viviatech.launcher/contents/ui/styles"
     return ["simplified"] + sorted(x.name for x in d.iterdir() if (x / "Stage.qml").exists()) if d.is_dir() else ["simplified"]
 
 def main(args):
@@ -154,6 +157,7 @@ def main(args):
         valid_bd = ("solid", "satin", "aurora", "matte", "clear", "liquid", "noise", "none")
         if len(args) < 2 or args[1] not in valid_bd:
             sys.exit("rice.py backdrop " + "|".join(valid_bd))
+        util.hold_lock()
         cfg = util.user_settings()
         cfg.pop("blur", None)       # (its name before 1.1)
         cfg.setdefault("backdrop", {})["style"] = args[1]
@@ -187,6 +191,7 @@ def main(args):
         styles = launcher_styles()
         if len(args) < 3 or args[2] not in styles:
             sys.exit("rice.py launcher style " + "|".join(styles))
+        util.hold_lock()
         cfg = util.user_settings()
         cfg.setdefault("launcher", {})["style"] = args[2]
         util.save_settings(cfg)
@@ -199,6 +204,7 @@ def main(args):
             v = round(max(0.6, min(2.0, float(args[2]))), 2)
         except ValueError:
             sys.exit("the size is a number (1 = the standard size)")
+        util.hold_lock()
         cfg = util.user_settings()
         cfg.setdefault("launcher", {})["size"] = v
         util.save_settings(cfg)
@@ -217,6 +223,10 @@ def main(args):
                 theme.screens_changed()
         else:
             print(displays.report(ds, cfg))
+    elif arg == "tv-focus":
+        import subprocess
+        r = subprocess.run([sys.executable, str(util.ROOT / "bin/tv-focus.py"), *args[1:]])
+        sys.exit(r.returncode)
     elif arg == "install":
         from atom import install
         print(install.install(dry="--dry-run" in args))
@@ -245,7 +255,7 @@ def main(args):
         print(json.dumps(theme.screens_info()))
     elif arg == "presets":
         print(json.dumps(theme.presets_info()))
-    elif arg == "screens-changed":     # plugged in or out: palettes, bars and borders follow (com.zinoxx.desk asks)
+    elif arg == "screens-changed":     # plugged in or out: palettes, bars and borders follow (com.viviatech.desk asks)
         theme.screens_changed()
     elif arg == "setup":
         theme.setup()

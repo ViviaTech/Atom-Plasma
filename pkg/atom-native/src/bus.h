@@ -6,7 +6,7 @@
 //   Bus.set("open", "calendar")      Bus.state.open                  (state: last value per key, with stateChanged)
 //
 // Other processes reach it over D-Bus: object /Atom on this process's session connection (in plasmashell,
-// service org.kde.plasmashell), interface org.zinoxx.Atom, Post(topic, json): the JSON becomes `data`, is
+// service org.kde.plasmashell), interface org.viviatech.Atom, Post(topic, json): the JSON becomes `data`, is
 // sent as a message AND kept as state[topic]. KWin's rice_islands script tells the shell this way which
 // screen holds the bar's islands and which screens a fullscreen window covers; Peek(topic) reads a state back.
 #include <QObject>
@@ -20,7 +20,7 @@ class QJSEngine;
 class Bus : public QObject
 {
     Q_OBJECT
-    Q_CLASSINFO("D-Bus Interface", "org.zinoxx.Atom")
+    Q_CLASSINFO("D-Bus Interface", "org.viviatech.Atom")
     QML_ELEMENT
     QML_SINGLETON
     Q_PROPERTY(QVariantMap state READ state NOTIFY stateChanged)

@@ -435,13 +435,13 @@ FocusScope {
             }
         }
 
-        // the room's lights (at home): levels here, everything else on the Room panel (the arrow)
+        // the room's lights (when local drivers answer): levels here, everything else on the Room panel
         RowLayout {
             Layout.fillWidth: true
             visible: room.present
             Text {
                 Layout.fillWidth: true
-                text: "Room"
+                text: room.roomTitle
                 color: cc.pal.muted
                 font.family: Tokens.font.ui
                 font.weight: Font.DemiBold
@@ -462,8 +462,8 @@ FocusScope {
             Layout.fillWidth: true
             visible: room.present && room.lampReachable
             pal: cc.pal; ui: cc.ui
-            icon: room.lampOn ? "light" : "light_off"
-            label: "Bedside lamp" + (room.lampOn ? "" : "  ·  off")
+            icon: room.lampOn ? room.lampIcon : room.lampOffIcon
+            label: room.lampLabel + (room.lampOn ? "" : "  ·  off")
             value: room.lampBright / 100
             dim: !room.lampOn
             onMoved: v => room.setLampBright(v * 100)
@@ -473,8 +473,8 @@ FocusScope {
             Layout.fillWidth: true
             visible: room.present && room.screenEnabled
             pal: cc.pal; ui: cc.ui
-            icon: room.screenTrouble ? "bluetooth_disabled" : "grid_view"
-            label: "Pixel screen" + (room.screenTrouble ? "  ·  can't reach it" : room.screenOn ? (room.screenShowing ? "  ·  " + room.screenShowing : "") : "  ·  off")
+            icon: room.screenTrouble ? "bluetooth_disabled" : room.displayIcon
+            label: room.displayLabel + (room.screenTrouble ? "  ·  can't reach it" : room.screenOn ? (room.screenShowing ? "  ·  " + room.screenShowing : "") : "  ·  off")
             value: room.screenBright / 100
             dim: !room.screenOn || room.screenTrouble
             onMoved: v => room.setScreenBright(v * 100)
@@ -484,8 +484,8 @@ FocusScope {
             Layout.fillWidth: true
             visible: room.present && room.stripEnabled
             pal: cc.pal; ui: cc.ui
-            icon: room.stripTrouble ? "bluetooth_disabled" : "wb_iridescent"
-            label: "LED strip" + (room.stripTrouble ? "  ·  can't reach it" : room.stripOn ? "" : "  ·  off")
+            icon: room.stripTrouble ? "bluetooth_disabled" : room.stripIcon
+            label: room.stripLabel + (room.stripTrouble ? "  ·  can't reach it" : room.stripOn ? "" : "  ·  off")
             value: room.stripBright / 100
             dim: !room.stripOn || room.stripTrouble
             onMoved: v => room.setStripBright(v * 100)

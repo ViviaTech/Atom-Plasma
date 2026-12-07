@@ -14,7 +14,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
-from atom import caps, gemini, modules, panel, util  # noqa: E402
+from atom import caps, install, migrate, modules, panel, util  # noqa: E402
 
 
 def _load(name, path):
@@ -24,8 +24,9 @@ def _load(name, path):
     return mod
 
 
-gem_alerts = _load("gemini_alerts", ROOT / "plasmoids/com.zinoxx.geminiusage/contents/code/alerts.py")
-t3_act = _load("t3_activity", ROOT / "bin/t3-activity.py")
+gemini = _load("gemini_hooks", ROOT / "modules/gemini/gemini_hooks.py")
+gem_alerts = _load("gemini_alerts", ROOT / "modules/gemini/plasmoid/contents/code/alerts.py")
+t3_act = _load("t3_activity", ROOT / "modules/gemini/bin/t3-activity.py")
 
 
 class ModuleDiscoveryAndSettings(unittest.TestCase):
@@ -48,10 +49,29 @@ class ModuleDiscoveryAndSettings(unittest.TestCase):
 
     def test_builtin_modules_discovered(self):
         mods = {m["id"]: m for m in modules.discover()}
-        self.assertIn("claude", mods)
-        self.assertIn("gemini", mods)
-        self.assertEqual(mods["claude"]["plasmoid"], "com.zinoxx.claudeusage")
-        self.assertEqual(mods["gemini"]["plasmoid"], "com.zinoxx.geminiusage")
+        # Native modules woven into Core
+        for nid in ("tiling", "islands", "keyboard_lights", "battery_saver",
+                    "boot_theme", "login_theme", "gamepad", "tv_focus", "room"):
+            self.assertIn(nid, mods)
+            self.assertEqual(mods[nid]["tier"], "native")
+            self.assertTrue(mods[nid]["builtin"])
+        # Built-in optional modules under modules/<id>/
+        for oid in ("claude", "gemini", "voice", "update_check"):
+            self.assertIn(oid, mods)
+            self.assertEqual(mods[oid]["tier"], "optional")
+            self.assertTrue(mods[oid]["builtin"])
+        # Tier filtering keeps ThemeStudio Misc Modules limited to optional + user
+        ext = {m["id"]: m for m in modules.discover(tiers=modules.EXTERNAL_TIERS)}
+        self.assertIn("claude", ext)
+        self.assertNotIn("tiling", ext)
+        self.assertNotIn("room", ext)
+        # Hyphen/underscore alias lookup
+        self.assertEqual(modules.get("tv-focus")["id"], "tv_focus")
+        self.assertEqual(modules.get("battery-saver")["id"], "battery_saver")
+        self.assertEqual(modules.get("update-check")["id"], "update_check")
+
+        self.assertEqual(mods["claude"]["plasmoid"], "com.viviatech.claudeusage")
+        self.assertEqual(mods["gemini"]["plasmoid"], "com.viviatech.geminiusage")
         self.assertLess(mods["claude"]["order"], mods["gemini"]["order"])
         # Gemini star style choice exists with both variants
         star = next(o for o in mods["gemini"]["schema"] if o["key"] == "star_style")
@@ -74,27 +94,61 @@ class ModuleDiscoveryAndSettings(unittest.TestCase):
 
         mods = {m["id"]: m for m in modules.discover()}
         self.assertIn("chatgpt", mods)
+        self.assertEqual(mods["chatgpt"]["tier"], "user")
         self.assertFalse(mods["chatgpt"]["builtin"])
         self.assertTrue(mods["chatgpt"]["plasmoid_path"].endswith("plasmoid"))
 
         meters = panel.meter_plasmoids(include_disabled=True)
-        self.assertEqual(meters, ["com.zinoxx.claudeusage", "com.zinoxx.geminiusage", "com.user.chatgpt"])
+        self.assertEqual(meters, ["com.viviatech.claudeusage", "com.viviatech.geminiusage", "com.user.chatgpt"])
+        tmpl = panel.bar_template(include_disabled=True)
+        self.assertIn("com.user.chatgpt", tmpl)
+        self.assertLess(tmpl.index("com.user.chatgpt"), tmpl.index("com.viviatech.sysstats"))
 
         ids = {
             panel.LAUNCHER: 1, panel.TASKS: 2, panel.SHELL: 3, panel.COLORIZER: 4,
-            "com.zinoxx.claudeusage": 5, "com.zinoxx.geminiusage": 6, "com.user.chatgpt": 7,
-            "com.zinoxx.sysstats": 8, panel.STATUS: 9, panel.TILING: 10,
-            "com.zinoxx.session": 11, panel.CLOCK: 12,
+            "com.viviatech.claudeusage": 5, "com.viviatech.geminiusage": 6, "com.user.chatgpt": 7,
+            "com.viviatech.sysstats": 8, panel.STATUS: 9, panel.TILING: 10,
+            "com.viviatech.session": 11, panel.CLOCK: 12,
             "expanding": 20, "small": [21, 22, 23, 24],
         }
         order = panel.order_for(ids)
         self.assertEqual(order[order.index(5):order.index(8) + 1], [5, 6, 7, 8])
 
-    def test_toggle_and_options_persist_and_sync_with_caps(self):
+    def test_toggle_mode_and_options_persist_and_sync_with_caps(self):
         self.assertFalse(modules.set_enabled("claude", False, apply_live=False))
         cfg = util.settings()
         self.assertFalse(modules.is_enabled("claude", cfg))
+        self.assertEqual(modules.mode("claude", cfg), "off")
         self.assertFalse(caps.feature("claude", cfg))
+
+        # Native tri-state mode syncs to both modules.<id> and features.<id>
+        self.assertFalse(modules.set_mode("tv-focus", "off", apply_live=False))
+        cfg = util.settings()
+        self.assertEqual(modules.mode("tv_focus", cfg), "off")
+        self.assertFalse(caps.feature("tv_focus", cfg))
+        self.assertEqual(cfg["features"]["tv_focus"], "off")
+        self.assertTrue(modules.set_mode("tv_focus", "auto", apply_live=False))
+        cfg = util.settings()
+        self.assertEqual(modules.mode("tv_focus", cfg), "auto")
+        self.assertTrue(caps.feature("tv_focus", cfg))
+        self.assertNotIn("enabled", cfg["modules"]["tv_focus"])
+
+        # Legacy features.<id> still governs when modules.<id> is unset
+        self.assertFalse(modules.is_enabled("room", {"features": {"room": "off"}}))
+        self.assertTrue(modules.is_enabled("room", {"features": {"room": "on"}}))
+        self.assertEqual(modules.is_enabled("room", {}), caps.found()["room_drivers"])
+        self.assertTrue(modules.is_enabled("tv_focus", {}))
+
+        # Desk flags driven declaratively by module manifests
+        self.assertEqual(modules.desk_flags({"modules": {"claude": {"enabled": False}}})["clawd"], False)
+        self.assertEqual(
+            modules.desk_flags({"modules": {"claude": {"enabled": True, "config": {"clawd_desk": False}}}})["clawd"],
+            False,
+        )
+        self.assertEqual(
+            modules.desk_flags({"modules": {"claude": {"enabled": True, "config": {"clawd_desk": True}}}})["clawd"],
+            True,
+        )
 
         self.assertTrue(modules.set_enabled("gemini", True, apply_live=False))
         self.assertEqual(modules.set_option("gemini", "star_style", "google4", apply_live=False), "google4")
@@ -109,6 +163,94 @@ class ModuleDiscoveryAndSettings(unittest.TestCase):
             modules.set_option("gemini", "star_style", "neon_rainbow", apply_live=False)
         with self.assertRaises(SystemExit):
             modules.set_option("gemini", "nonexistent", "true", apply_live=False)
+        with self.assertRaises(SystemExit):
+            modules.set_mode("room", "maybe", apply_live=False)
+
+    def test_generic_lifecycle_hooks_install_and_doctor(self):
+        custom = modules.USER_DIR / "acme"
+        custom.mkdir(parents=True)
+        (custom / "setup.py").write_text(
+            "import json, sys\n"
+            "cmd = sys.argv[1]\n"
+            "if cmd == 'install':\n"
+            "    print(json.dumps({'done': ['acme installed'], 'blocked': [], 'notes': ['restart acme'], 'rewritten': ['/tmp/acme.json']}))\n"
+            "elif cmd == 'doctor':\n"
+            "    print(json.dumps([{'ok': True, 'what': 'acme healthy', 'fix': ''}]))\n"
+            "else:\n"
+            "    print(json.dumps({'done': [cmd]}))\n"
+        )
+        (custom / "module.json").write_text(json.dumps({
+            "id": "acme",
+            "name": "Acme",
+            "default_enabled": True,
+            "setup": "setup.py",
+            "lifecycle": ["enable", "disable", "install", "doctor"],
+        }))
+
+        class FakePlan:
+            dry = True
+            done = []
+            blocked = []
+
+        plan = FakePlan()
+        notes, rewritten = modules.run_install_hooks(plan, cfg={"modules": {"acme": {"enabled": True},
+                                                                            "claude": {"enabled": False},
+                                                                            "gemini": {"enabled": False}}})
+        self.assertIn("acme installed", plan.done)
+        self.assertIn("restart acme", notes)
+        self.assertIn(Path("/tmp/acme.json"), rewritten)
+
+        checks = modules.doctor_checks(cfg={"modules": {"acme": {"enabled": True},
+                                                        "claude": {"enabled": False},
+                                                        "gemini": {"enabled": False}}})
+        self.assertIn((True, "acme healthy", ""), checks)
+
+    def test_core_has_no_hardcoded_optional_module_branches(self):
+        """Architectural boundary: Core must not hardcode optional module IDs or contain extracted optional assets."""
+        forbidden = {
+            ROOT / "atom/modules.py": ("claude", "gemini"),
+            ROOT / "atom/panel.py": ("com.viviatech.claudeusage", "com.viviatech.geminiusage"),
+            ROOT / "atom/install.py": ("cfg_claude", "cfg_gemini", "claude.SETTINGS"),
+            ROOT / "atom/doctor.py": ("claude.missing", "gemini.missing", "atom-plasma-claude-usage"),
+            ROOT / "atom/screens.py": ("clawd_desk", '"claude"'),
+            ROOT / "qml/Atom/Shell.qml": ("claude:", "gemini:"),
+            ROOT / "plasmoids/com.viviatech.desk/contents/ui/main.qml": ("ClaudeUsage", "ClaudeActivity", "ClaudeAsk", "Clawd", "update-check"),
+            ROOT / "plasmoids/com.viviatech.desk/contents/ui/ClockWindow.qml": ("Clawd", "cachy-update", "clawdOn"),
+            # Phase 3: Native Room connector must ship zero personal ports, headers, device names or Clawd presets
+            ROOT / "qml/Atom/RoomLight.qml": ("48723", "48724", "X-Lamp", "X-Roomlight", "Bedside lamp", "Pixel screen", "LED strip", "roomlight"),
+            ROOT / "qml/Atom/panels/Room.qml": ("48723", "48724", "Bedside lamp", "Pixel screen", "LED strip", "Clawd"),
+            ROOT / "qml/Atom/panels/Control.qml": ("Bedside lamp", "Pixel screen", "LED strip"),
+            ROOT / "plasmoids/com.viviatech.status/contents/ui/main.qml": ("Bedside lamp", "Pixel screen", "LED strip"),
+            # Phase 4: AtomSettings must not hardcode optional module names
+            ROOT / "qml/AtomSettings/AtomFeaturesPage.qml": ("Claude", "Gemini", "Clawd"),
+            ROOT / "qml/AtomSettings/AtomDoorPage.qml": ("Claude", "Gemini", "Clawd"),
+        }
+        for path, needles in forbidden.items():
+            text = path.read_text()
+            for needle in needles:
+                self.assertNotIn(needle, text, f"{path.relative_to(ROOT)} must not hardcode {needle!r}")
+
+        # Phase 2 extraction invariants: optional modules live strictly under modules/<id>/
+        self.assertFalse((ROOT / "atom/claude.py").exists())
+        self.assertFalse((ROOT / "atom/gemini.py").exists())
+        self.assertFalse((ROOT / "plasmoids/com.viviatech.claudeusage").exists())
+        self.assertFalse((ROOT / "plasmoids/com.viviatech.geminiusage").exists())
+        self.assertFalse((ROOT / "bin/update-check.py").exists())
+        rice_files = [p.name for p in (ROOT / "qml/Rice").iterdir()]
+        for name in rice_files:
+            self.assertFalse(name.startswith(("Clawd", "Claude", "Gemini")),
+                             f"qml/Rice/{name} belongs inside modules/, not Core Design System")
+
+    def test_desk_overlays_discovery(self):
+        ovs = modules.desk_overlays(cfg={"modules": {"claude": {"enabled": True}, "update_check": {"enabled": True}}})
+        ids = [o["id"] for o in ovs]
+        self.assertIn("claude", ids)
+        self.assertIn("update_check", ids)
+        for o in ovs:
+            self.assertTrue(Path(o["qml"]).is_file(), o)
+        # Disabling claude leaves update_check standalone overlay active
+        ovs_uc = modules.desk_overlays(cfg={"modules": {"claude": {"enabled": False}, "update_check": {"enabled": True}}})
+        self.assertEqual([o["id"] for o in ovs_uc], ["update_check"])
 
 
 class GeminiHooks(unittest.TestCase):
@@ -144,7 +286,7 @@ class GeminiHooks(unittest.TestCase):
         env = dict(os.environ, HOME=str(tmp))
         payload = json.dumps({"toolCall": {"name": "run_command"}, "modelName": "gemini-4-neon"})
         res = subprocess.run(
-            ["bash", str(ROOT / "bin/gemini-hook.sh"), "post"],
+            ["bash", str(ROOT / "modules/gemini/bin/gemini-hook.sh"), "post"],
             input=payload, text=True, capture_output=True, env=env, check=True,
         )
         self.assertEqual(json.loads(res.stdout.strip()), {})
@@ -166,7 +308,7 @@ class GeminiHooks(unittest.TestCase):
         env = dict(os.environ, HOME=str(tmp), PATH=str(no_jq_bin))
         payload = json.dumps({"toolCall": {"name": "run_command"}, "modelName": "gemini-4-neon"})
         res = subprocess.run(
-            ["bash", str(ROOT / "bin/gemini-hook.sh"), "post"],
+            ["bash", str(ROOT / "modules/gemini/bin/gemini-hook.sh"), "post"],
             input=payload, text=True, capture_output=True, env=env, check=True,
         )
         self.assertEqual(json.loads(res.stdout.strip()), {})
@@ -259,6 +401,127 @@ class T3ActivityProbe(unittest.TestCase):
         # Missing DB cleanly returns idle
         res_missing = t3_act.query("antigravity", db_path=tmp / "nope.sqlite", now=now.timestamp())
         self.assertEqual(res_missing["running"], 0)
+
+
+class NamespaceMigrationAndBranding(unittest.TestCase):
+    def test_namespace_v4_migration(self):
+        with tempfile.TemporaryDirectory() as td:
+            tmp = Path(td)
+            cfg = tmp / ".config"
+            cfg.mkdir()
+            applets = cfg / "plasma-org.kde.plasma.desktop-appletsrc"
+            applets.write_text(
+                "[Containments][1][Applets][2]\n"
+                "plugin=com.legacy.launcher\n"
+                "[Containments][1][Applets][3]\n"
+                "plugin=com.legacy.clock\n"
+                "[Containments][1][Applets][4]\n"
+                "plugin=com.viviatech.status\n"
+                "[Containments][1][Applets][5]\n"
+                "plugin=org.kde.plasma.panelspacer\n"
+                "[Containments][1][Applets][6]\n"
+                "plugin=com.user.chatgpt\n"
+            )
+            kdeglobals = cfg / "kdeglobals"
+            kdeglobals.write_text("[KDE]\nLookAndFeelPackage=com.legacy.rice\n")
+            ksplashrc = cfg / "ksplashrc"
+            ksplashrc.write_text("[KSplash]\nTheme=com.legacy.rice\n")
+            kwinrc = cfg / "kwinrc"
+            kwinrc.write_text("[Wayland]\nInputMethod=/home/user/.local/share/applications/org.legacy.atom-pad-im.desktop\n")
+
+            self.assertEqual(migrate.VERSION, 4)
+            migrate.namespace_v4(config_dir=cfg)
+
+            applets_after = applets.read_text()
+            self.assertIn("plugin=com.viviatech.launcher", applets_after)
+            self.assertIn("plugin=com.viviatech.clock", applets_after)
+            self.assertIn("plugin=com.viviatech.status", applets_after)
+            self.assertIn("plugin=org.kde.plasma.panelspacer", applets_after)
+            self.assertIn("plugin=com.user.chatgpt", applets_after)
+            self.assertNotIn("com.legacy.", applets_after)
+            self.assertEqual(kdeglobals.read_text(), "[KDE]\nLookAndFeelPackage=com.viviatech.rice\n")
+            self.assertEqual(ksplashrc.read_text(), "[KSplash]\nTheme=com.viviatech.rice\n")
+            self.assertEqual(
+                kwinrc.read_text(),
+                "[Wayland]\nInputMethod=/home/user/.local/share/applications/org.viviatech.atom-pad-im.desktop\n",
+            )
+
+            # Idempotent on already-migrated files
+            migrate.namespace_v4(config_dir=cfg)
+            self.assertEqual(applets.read_text(), applets_after)
+
+            # Full upgrade() advances state-version from 3 to 4
+            state_dir = tmp / "state"
+            state_dir.mkdir()
+            vfile = state_dir / "state-version"
+            vfile.write_text("3\n")
+            orig_vfile, orig_home = migrate.VERSION_FILE, util.HOME
+            try:
+                migrate.VERSION_FILE = vfile
+                util.HOME = tmp
+                migrate.upgrade([], [])
+                self.assertEqual(vfile.read_text().strip(), "4")
+            finally:
+                migrate.VERSION_FILE, util.HOME = orig_vfile, orig_home
+
+    def test_install_unlinks_stale_repo_symlinks_only(self):
+        with tempfile.TemporaryDirectory() as td:
+            tmp = Path(td)
+            plasmoids_dir = tmp / "plasmoids"
+            plasmoids_dir.mkdir()
+            # Broken symlink pointing inside ROOT/plasmoids -> removed
+            stale = plasmoids_dir / "com.legacy.launcher"
+            stale.symlink_to(ROOT / "plasmoids/com.legacy.launcher")
+            # Valid symlink pointing inside ROOT/plasmoids -> kept
+            valid = plasmoids_dir / "com.viviatech.launcher"
+            valid.symlink_to(ROOT / "plasmoids/com.viviatech.launcher")
+            # Broken symlink pointing elsewhere -> left alone
+            unrelated = plasmoids_dir / "com.other.widget"
+            unrelated.symlink_to(tmp / "nonexistent/com.other.widget")
+
+            plan = install.Plan(dry=False)
+            plan.unlink_stale(plasmoids_dir, ROOT / "plasmoids")
+            self.assertFalse(stale.is_symlink())
+            self.assertTrue(valid.is_symlink())
+            self.assertTrue(unrelated.is_symlink())
+            self.assertEqual(plan.done, [f"unlink stale {stale}"])
+
+    def test_viviatech_branding_and_no_legacy_personal_refs(self):
+        import base64
+        import re
+
+        for d in sorted((ROOT / "plasmoids").iterdir()):
+            if not d.is_dir():
+                continue
+            self.assertTrue(d.name.startswith("com.viviatech."), d.name)
+            kp = json.loads((d / "metadata.json").read_text())["KPlugin"]
+            self.assertEqual(kp["Id"], d.name)
+            self.assertEqual(kp["Authors"], [{"Name": "ViVia Technologies"}])
+            self.assertEqual(kp["Website"], "https://viviatechnologies.com/atomplasma/")
+
+        lnf_dirs = [d for d in (ROOT / "lnf").iterdir() if d.is_dir()]
+        self.assertEqual([d.name for d in lnf_dirs], ["com.viviatech.rice"])
+        kp = json.loads((lnf_dirs[0] / "metadata.json").read_text())["KPlugin"]
+        self.assertEqual(kp["Id"], "com.viviatech.rice")
+        self.assertEqual(kp["Authors"], [{"Name": "ViVia Technologies"}])
+        self.assertEqual(kp["Website"], "https://viviatechnologies.com/atomplasma/")
+
+        if (ROOT / ".git").exists():
+            tokens = [base64.b64decode(b).decode() for b in (b"emlub3h4", b"c2FtaXI=")]
+            pat = re.compile("|".join(tokens), re.IGNORECASE)
+            tracked = subprocess.check_output(["git", "ls-files"], cwd=ROOT, text=True).splitlines()
+            hits = []
+            for rel in tracked:
+                p = ROOT / rel
+                if not p.is_file():
+                    continue
+                try:
+                    txt = p.read_text()
+                except UnicodeDecodeError:
+                    continue
+                if pat.search(txt):
+                    hits.append(rel)
+            self.assertEqual(hits, [], f"Legacy personal references remain in: {hits}")
 
 
 if __name__ == "__main__":

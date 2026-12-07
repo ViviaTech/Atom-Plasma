@@ -128,11 +128,11 @@ Item {
     // ------------------------------------------------------------------ telling plasmashell
     DBusCall {
         id: shellCall
-        service: "org.kde.plasmashell"; path: "/Atom"; dbusInterface: "org.zinoxx.Atom"; method: "Post"
+        service: "org.kde.plasmashell"; path: "/Atom"; dbusInterface: "org.viviatech.Atom"; method: "Post"
     }
     DBusCall {
         id: peekCall
-        service: "org.kde.plasmashell"; path: "/Atom"; dbusInterface: "org.zinoxx.Atom"; method: "Peek"
+        service: "org.kde.plasmashell"; path: "/Atom"; dbusInterface: "org.viviatech.Atom"; method: "Peek"
         arguments: ["cover"]
         onFinished: returnValue => {
             let screens = []

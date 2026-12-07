@@ -1,8 +1,8 @@
 #!/bin/bash
-# The room's lights in a nested Plasma: the status island's light button (shown while the Room light
-# service says home) opens the Room panel on the sheet; the control center has the Room row. It only
-# opens, looks and closes: the lamp and the strip are the REAL ones (their services are on localhost), so
-# this never clicks a light's control. Needs `roomlight serve` running. Exit 0 = all good.
+# Smart Room Lighting connector in a nested Plasma: the status island's light button (shown when local
+# drivers configured in ~/.config/atom-plasma/room.json answer) opens the Room panel on the sheet; the
+# control center shows the Room section. It only opens, looks and closes without toggling any real lights.
+# Needs local drivers configured in ~/.config/atom-plasma/room.json and running. Exit 0 = all good.
 set -u
 here=$(cd "$(dirname "$0")" && pwd)
 t=$(mktemp -d)
@@ -27,11 +27,11 @@ plugin=org.kde.plasma.panelspacer
 
 [Containments][1][Applets][4]
 immutability=1
-plugin=com.zinoxx.status
+plugin=com.viviatech.status
 
 [Containments][1][Applets][5]
 immutability=1
-plugin=com.zinoxx.shell
+plugin=com.viviatech.shell
 
 [Containments][1][General]
 AppletOrder=2;3;4;5

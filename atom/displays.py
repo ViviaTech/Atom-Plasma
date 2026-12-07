@@ -22,6 +22,7 @@ an 8K left at scale 1 gets a much bigger one. Settings: ui {auto, size} and disp
 import glob
 import json
 import math
+import re
 import time
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
@@ -33,12 +34,15 @@ REGISTRY = STATE / "displays.json"
 
 # PNP maker ids -> names people know (EDID only carries the three letters)
 MAKERS = {"AUS": "ASUS", "ACR": "Acer", "AOC": "AOC", "APP": "Apple", "AUO": "AU Optronics", "BNQ": "BenQ",
-          "BOE": "BOE", "CMN": "Innolux", "DEL": "Dell", "ENC": "Eizo", "GBT": "Gigabyte", "GSM": "LG",
-          "HWP": "HP", "IVM": "iiyama", "LEN": "Lenovo", "LGD": "LG Display", "MSI": "MSI", "NEC": "NEC",
-          "PHL": "Philips", "SAM": "Samsung", "SDC": "Samsung Display", "SHP": "Sharp", "SNY": "Sony",
-          "VSC": "ViewSonic", "XMI": "Xiaomi", "HKC": "HKC", "KOS": "KOIOS"}
+          "BOE": "BOE", "CMN": "Innolux", "COR": "Corsair", "CSO": "CSOT", "DEL": "Dell", "ENC": "Eizo",
+          "GBT": "Gigabyte", "GSM": "LG", "HIS": "Hisense", "HKC": "HKC", "HPN": "HP", "HWP": "HP",
+          "IVM": "iiyama", "KOS": "KOIOS", "KTC": "KTC", "LEN": "Lenovo", "LGD": "LG Display", "LGE": "LG",
+          "MEI": "Panasonic", "MSI": "MSI", "NEC": "NEC", "PHL": "Philips", "RAZ": "Razer", "SAM": "Samsung",
+          "SDC": "Samsung Display", "SHP": "Sharp", "SKG": "Skyworth", "SNY": "Sony", "TCL": "TCL",
+          "VIZ": "Vizio", "VSC": "ViewSonic", "XMD": "Xiaomi", "XMI": "Xiaomi"}
 INTERNAL = ("eDP", "LVDS", "DSI")
 KSCREEN_PANEL = 7                       # KScreen::Output::Type::Panel
+TV_RE = re.compile(r"\btv\b", re.I)
 
 
 @dataclass
@@ -63,6 +67,7 @@ class Display:
     serial: str = ""
     product: str = ""
     id: str = ""
+    label_override: str = ""
 
     @property
     def right(self):
@@ -86,25 +91,41 @@ class Display:
         return self.mm_w >= 100 and self.mm_h >= 60
 
     @property
+    def is_tv(self):
+        """A TV-sized display (> 43" diagonal) or one whose EDID model explicitly calls itself a TV."""
+        return not self.internal and (self.diag_mm > 1100 or bool(TV_RE.search(self.model)))
+
+    @property
     def name(self):
-        """What people call it: 'Laptop', 'ASUS VG27UQ1A', or the connector when the EDID says nothing."""
+        """What people call it: 'Laptop', 'ASUS VG27UQ1A', 'Xiaomi Mi TV', or the connector."""
         if self.internal:
             return "Laptop"
         maker = MAKERS.get(self.maker, self.maker)
+        if maker and self.model and (self.model.lower() == maker.lower() or self.model.lower().startswith(maker.lower() + " ")):
+            return self.model
         return " ".join(p for p in (maker, self.model) if p) or self.connector
 
     @property
-    def label(self):
-        """A short tag for the screen map: Laptop / 4K / 1440p / 8K, with 'portrait' when it is."""
+    def base_label(self):
+        """A short tag before disambiguation: Laptop / 4K / 4K TV / 1440p / 8K, with 'portrait' when it is."""
         if self.internal:
             return "Laptop"
         short = min(self.px_w, self.px_h) or round(min(self.w, self.h) * self.scale)
         tag = {2160: "4K", 2880: "5K", 4320: "8K"}.get(short, f"{short}p")
+        if self.is_tv:
+            tag += " TV"
         return tag + (" portrait" if self.portrait else "")
+
+    @property
+    def label(self):
+        """Short tag for the screen map, disambiguated when multiple displays share a base_label."""
+        return self.label_override or self.base_label
 
     def to_json(self):
         d = asdict(self)
-        d.update(name=self.name, label=self.label, portrait=self.portrait, right=self.right, bottom=self.bottom)
+        d.pop("label_override", None)
+        d.update(name=self.name, label=self.label, portrait=self.portrait, tv=self.is_tv,
+                 right=self.right, bottom=self.bottom)
         return d
 
 
@@ -130,16 +151,46 @@ def parse_edid(b):
 
 def edids():
     """{connector: parsed EDID} for every connected connector, from sysfs."""
-    out = {}
-    for f in glob.glob("/sys/class/drm/card*-*/edid"):
-        conn = Path(f).parent.name.split("-", 1)[1]
+    out, fallback = {}, {}
+    for f in sorted(glob.glob("/sys/class/drm/card*-*/edid")):
+        p = Path(f)
+        conn = p.parent.name.split("-", 1)[1]
         try:
-            info = parse_edid(Path(f).read_bytes())
+            status = (p.parent / "status").read_text().strip()
+        except OSError:
+            status = ""
+        try:
+            info = parse_edid(p.read_bytes())
         except OSError:
             continue
-        if info:
+        if not info:
+            continue
+        if status == "connected":
             out[conn] = info
+        elif conn not in fallback:
+            fallback[conn] = info
+    for conn, info in fallback.items():
+        out.setdefault(conn, info)
     return out
+
+
+def disambiguate_labels(ds):
+    """Give displays that share a base_label (e.g. two 4K monitors) distinct labels: pretty maker when all
+    monitors in the group have distinct makers, otherwise the connector name."""
+    groups = {}
+    for d in ds:
+        d.label_override = ""
+        groups.setdefault(d.base_label, []).append(d)
+    for base, items in groups.items():
+        if len(items) < 2:
+            continue
+        makers = [MAKERS.get(d.maker, d.maker) for d in items]
+        if all(makers) and len(set(makers)) == len(items):
+            for d, m in zip(items, makers):
+                d.label_override = f"{m} {base}"
+        else:
+            for d in items:
+                d.label_override = f"{base} · {d.connector}"
 
 
 def identity(d, twins=()):
@@ -187,7 +238,9 @@ def parse(kscreen, eds):
             (twins if key in seen else seen).add(key)
     for d in out:
         d.id = identity(d, twins)
-    return sorted(out, key=lambda d: (d.x, d.y))
+    out.sort(key=lambda d: (d.x, d.y))
+    disambiguate_labels(out)
+    return out
 
 
 def probe():
@@ -316,8 +369,29 @@ def fix(ds):
             hit = next((p for p in placed if overlap(p, d)), None)
             if not hit:
                 break
-            moves = [(hit.right - d.x, 0), (hit.x - d.right, 0), (0, hit.bottom - d.y), (0, hit.y - d.bottom)]
-            dx, dy = min(moves, key=lambda m: abs(m[0]) + abs(m[1]))
+            # Respect the displays' relative axis (normalized by combined half-size) so wide 16:9 screens
+            # overlapping horizontally in a row separate left/right instead of getting stacked vertically.
+            dcx = (d.x + d.w / 2) - (hit.x + hit.w / 2)
+            dcy = (d.y + d.h / 2) - (hit.y + hit.h / 2)
+            nx = abs(dcx) / ((d.w + hit.w) / 2)
+            ny = abs(dcy) / ((d.h + hit.h) / 2)
+            h_moves = [(hit.x - d.right, 0), (hit.right - d.x, 0)]
+            v_moves = [(0, hit.y - d.bottom), (0, hit.bottom - d.y)]
+            if nx >= ny or abs(dcy) <= min(d.h, hit.h) * 0.35:
+                pref = h_moves[0] if dcx < 0 else h_moves[1]
+                alts = [pref, h_moves[1] if dcx < 0 else h_moves[0], *sorted(v_moves, key=lambda m: abs(m[1]))]
+            else:
+                pref = v_moves[0] if dcy < 0 else v_moves[1]
+                alts = [pref, v_moves[1] if dcy < 0 else v_moves[0], *sorted(h_moves, key=lambda m: abs(m[0]))]
+            dx, dy = pref
+            # Pick the first preferred move that doesn't immediately land on another placed screen, else pref
+            for cand_dx, cand_dy in alts:
+                t = copy.copy(d)
+                t.x = math.ceil(d.x + cand_dx) if cand_dx > 0 else math.floor(d.x + cand_dx)
+                t.y = math.ceil(d.y + cand_dy) if cand_dy > 0 else math.floor(d.y + cand_dy)
+                if not any(overlap(p, t) for p in placed):
+                    dx, dy = cand_dx, cand_dy
+                    break
             d.x, d.y = math.ceil(d.x + dx) if dx > 0 else math.floor(d.x + dx), \
                 math.ceil(d.y + dy) if dy > 0 else math.floor(d.y + dy)
         if not any(touching(d, p) for p in placed):
@@ -340,10 +414,11 @@ def fix(ds):
             if best:
                 d.x, d.y = best[1], best[2]
         placed.append(d)
-    # KScreen keeps the layout's top-left at 0,0: shift back if the fix pushed something past it
+    # KScreen keeps the layout's top-left at 0,0: shift back so KWin and KScreen share one origin
     mx, my = min(d.x for d in placed), min(d.y for d in placed)
-    for d in placed:
-        d.x, d.y = d.x - min(mx, 0), d.y - min(my, 0)
+    if mx != 0 or my != 0:
+        for d in placed:
+            d.x, d.y = d.x - mx, d.y - my
     return {d.connector: (int(d.x), int(d.y)) for d in placed if (d.x, d.y) != orig[d.connector]}
 
 

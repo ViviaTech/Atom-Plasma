@@ -2,7 +2,6 @@ module Rice
 singleton Tokens Tokens.qml
 RicePalette RicePalette.qml
 Ring Ring.qml
-Clawd Clawd.qml
 GlassCard GlassCard.qml
 IconButton IconButton.qml
 SectionHeader SectionHeader.qml
@@ -16,13 +15,8 @@ PopupHeader PopupHeader.qml
 Aurora Aurora.qml
 RiceShell RiceShell.qml
 singleton ShellHost ShellHost.qml
-ClaudeActivity ClaudeActivity.qml
-GeminiActivity GeminiActivity.qml
 Emblem Emblem.qml
-ClaudeAsk ClaudeAsk.qml
 WatchedJson WatchedJson.qml
-ClaudeUsage ClaudeUsage.qml
-GeminiUsage GeminiUsage.qml
 NowPlaying NowPlaying.qml
 TagField TagField.qml
 AppGlow AppGlow.qml
@@ -34,3 +28,4 @@ Spring Spring.qml
 C 1.0 Color.js
 M 1.0 Motion.js
 Session 1.0 SessionActions.js
+WatchSupport 1.0 WatchSupport.js

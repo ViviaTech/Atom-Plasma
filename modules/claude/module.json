@@ -1,19 +1,35 @@
 {
   "id": "claude",
+  "tier": "optional",
   "name": "Claude + Clawd",
   "subtitle": "Session & weekly rings, Clawd in the bar, on its roof & the desk clock, hooks",
   "icon": "smart_toy",
   "accent": "#d97757",
   "bar_slot": "meters",
   "order": 10,
-  "plasmoid": "com.zinoxx.claudeusage",
+  "plasmoid": "com.viviatech.claudeusage",
   "portal_kind": "claude",
   "desk": true,
+  "desk_flag": "clawd",
+  "desk_opt": "clawd_desk",
+  "ui": {
+    "desk_clock_qml": "qml/AtomClaude/DeskClockOverlay.qml"
+  },
   "capabilities": [
     "claude"
   ],
   "systemd": [
     "atom-plasma-claude-usage.timer"
+  ],
+  "systemd_inactive": [
+    "atom-plasma-claude-usage.service"
+  ],
+  "setup": "setup.py",
+  "lifecycle": [
+    "enable",
+    "disable",
+    "install",
+    "doctor"
   ],
   "config": [
     {

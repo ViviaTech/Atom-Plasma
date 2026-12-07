@@ -47,7 +47,7 @@ wallpaperplugin=org.kde.image
 
 [Containments][1][Applets][2]
 immutability=1
-plugin=com.zinoxx.launcher
+plugin=com.viviatech.launcher
 
 [Containments][1][Applets][3]
 immutability=1
@@ -59,7 +59,7 @@ plugin=com.atom.test.islanda
 
 [Containments][1][Applets][5]
 immutability=1
-plugin=com.zinoxx.shell
+plugin=com.viviatech.shell
 
 [Containments][1][General]
 AppletOrder=2;3;4;5

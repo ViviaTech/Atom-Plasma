@@ -6,7 +6,7 @@ import itertools
 import os
 import tempfile
 
-IFACE = "org.zinoxx.AtomPlasma.KWinRun"
+IFACE = "org.viviatech.AtomPlasma.KWinRun"
 _calls = itertools.count()
 
 
@@ -16,13 +16,13 @@ def run(js, answer=False, timeout=2.0):
     from dbus.mainloop.glib import DBusGMainLoop
     from gi.repository import GLib
 
-    DBusGMainLoop(set_as_default=True)
-    bus = dbus.SessionBus()
-    loop, got, holder = GLib.MainLoop(), [], None
+    mainloop = DBusGMainLoop()
+    bus = dbus.SessionBus(private=True, mainloop=mainloop)
+    loop, got, holder, name = GLib.MainLoop(), [], None, None
     n = next(_calls)
     tag, path_ = f"AtomPlasma{os.getpid()}_{n}", f"/a{n}"      # one of each per call: run() may be called again
     if answer:
-        name = dbus.service.BusName(f"org.zinoxx.KWinRun.P{os.getpid()}", bus)
+        name = dbus.service.BusName(f"org.viviatech.KWinRun.P{os.getpid()}", bus)
 
         class Answer(dbus.service.Object):
             @dbus.service.method(IFACE, in_signature="s")
@@ -53,5 +53,12 @@ def run(js, answer=False, timeout=2.0):
             pass
         if holder:
             holder.remove_from_connection()
+            holder = None
+        if name is not None:
+            name = None
+        try:
+            bus.close()
+        except Exception:
+            pass
         os.unlink(path)
     return got[0] if got else ""

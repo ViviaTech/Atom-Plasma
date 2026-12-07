@@ -23,11 +23,11 @@ wallpaperplugin=org.kde.image
 
 [Containments][$c][Applets][$((a+1))]
 immutability=1
-plugin=com.zinoxx.launcher
+plugin=com.viviatech.launcher
 
 [Containments][$c][Applets][$((a+2))]
 immutability=1
-plugin=com.zinoxx.glimpse
+plugin=com.viviatech.glimpse
 
 [Containments][$c][Applets][$((a+3))]
 immutability=1
@@ -39,7 +39,7 @@ plugin=com.atom.test.islanda
 
 [Containments][$c][Applets][$((a+5))]
 immutability=1
-plugin=com.zinoxx.shell
+plugin=com.viviatech.shell
 
 [Containments][$c][General]
 AppletOrder=$((a+1));$((a+2));$((a+3));$((a+4));$((a+5))

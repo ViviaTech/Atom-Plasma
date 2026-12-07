@@ -1,6 +1,6 @@
 # Contributing
 
-Thanks for helping. Start with [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md): it says what each part is and
+Thanks for helping with Atom Plasma by [ViVia Technologies](https://viviatechnologies.com/atomplasma/) ([GitHub](https://github.com/ViviaTech/Atom-Plasma)). Start with [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md): it says what each part is and
 how they talk to each other.
 
 ## What you need

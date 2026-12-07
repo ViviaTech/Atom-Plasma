@@ -7,7 +7,7 @@
 // hands it a context, and it can commit text into that field. It draws nothing and never grabs the keyboard:
 // typing on a real keyboard goes on as before.
 //
-// D-Bus (session): org.zinoxx.AtomPadIM /IM, interface org.zinoxx.AtomPadIM
+// D-Bus (session): org.viviatech.AtomPadIM /IM, interface org.viviatech.AtomPadIM
 //   Commit(s text) -> b      put the text into the focused field (false: no text field has the focus)
 //   Active() -> b            a text field has the focus
 //   signal Field(b on, u hint, u purpose)    a text field took the focus / let go (hint: the content type,
@@ -34,7 +34,7 @@ static uint32_t hint, purpose;
 static sd_bus *bus;
 static volatile sig_atomic_t quit;
 
-#define NAME "org.zinoxx.AtomPadIM"
+#define NAME "org.viviatech.AtomPadIM"
 #define PATH "/IM"
 
 static void tell(int on)

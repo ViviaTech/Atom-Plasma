@@ -1,5 +1,6 @@
 {
   "id": "voice",
+  "tier": "optional",
   "name": "Voice Agent",
   "subtitle": "Call it by name from anywhere: it talks, checks your system and hands real work to Claude Code",
   "icon": "graphic_eq",

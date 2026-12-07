@@ -26,8 +26,10 @@ MouseArea {
     }
 
     function place() { if (kind && screenName && width > 0) Shell.place(kind, screenName, globalRect()) }
+    onXChanged: Qt.callLater(place)
     onWidthChanged: Qt.callLater(place)
     onHeightChanged: Qt.callLater(place)
+    onVisibleChanged: if (visible) Qt.callLater(place)
     onScreenNameChanged: Qt.callLater(place)
     Component.onCompleted: Qt.callLater(place)
     Component.onDestruction: if (kind && screenName) Shell.forget(kind, screenName)

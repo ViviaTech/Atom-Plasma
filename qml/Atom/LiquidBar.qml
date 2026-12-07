@@ -4,7 +4,7 @@ import QtQuick.Window
 import Rice
 
 // Live Apple Liquid Glass layer for one taskbar panel (mounted onto panelLayout.parent at z: -1 by
-// com.zinoxx.shell ONLY when Prefs.barStyle === "liquid"). Tracks every visible island dynamically as
+// com.viviatech.shell ONLY when Prefs.barStyle === "liquid"). Tracks every visible island dynamically as
 // widgets resize or toggle (Glimpse pins, Clawd, Gemini/Claude Misc Modules) and renders single-pass
 // Snell's-law refraction + RGB chromatic dispersion + curved Fresnel rim aligned pixel-for-pixel with
 // the screen's wallpaper, fading smoothly out when a window docks to the bar.
@@ -159,7 +159,7 @@ Item {
                 if (cur.length) { groups.push(cur); cur = [] }
                 continue
             }
-            if (it.plugin === "com.zinoxx.shell" || it.plugin === "luisbocanegra.panel.colorizer") continue
+            if (it.plugin === "com.viviatech.shell" || it.plugin === "luisbocanegra.panel.colorizer") continue
             if (!it.item.visible || it.item.opacity < 0.01 || it.w < 2 || it.h < 2) continue
             cur.push(it)
         }
@@ -176,7 +176,7 @@ Item {
                 if (m.x < x0) x0 = m.x
                 if (m.y < y0) y0 = m.y
                 if (m.x + m.w > x1) x1 = m.x + m.w
-                if (m.plugin === "com.zinoxx.launcher") jewel = true
+                if (m.plugin === "com.viviatech.launcher") jewel = true
             }
             const leftCorner = g === 0 && x0 <= 10
             const rightCorner = g === n - 1 && x1 >= bar.width - 10

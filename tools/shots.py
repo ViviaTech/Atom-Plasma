@@ -23,8 +23,8 @@ from atom import panel, screens as rice_screens  # noqa: E402
 HOME = Path.home()
 OUT = {o["name"]: o for o in outputs()}
 # the popups to capture: (name, plugin) on the main bar; the applet ids are looked up on the bar itself
-PLUGINS = [("launcher", "com.zinoxx.launcher"), ("claude", "com.zinoxx.claudeusage"), ("sysstats", "com.zinoxx.sysstats"),
-           ("session", "com.zinoxx.session"), ("clock", "org.kde.plasma.digitalclock"), ("tray", "org.kde.plasma.systemtray")]
+PLUGINS = [("launcher", "com.viviatech.launcher"), ("claude", "com.viviatech.claudeusage"), ("sysstats", "com.viviatech.sysstats"),
+           ("session", "com.viviatech.session"), ("clock", "org.kde.plasma.digitalclock"), ("tray", "org.kde.plasma.systemtray")]
 
 
 def main_bar():
@@ -104,7 +104,7 @@ def popups(d, only=None):
     """Each main-bar popup, opened the way a user would (shortcut or click), then closed the same way.
     Plasma popups don't show up in KWin's script API, so this goes by timing."""
     centres = bar_centres()
-    clicks = {"sysstats": centres["com.zinoxx.sysstats"][:2],
+    clicks = {"sysstats": centres["com.viviatech.sysstats"][:2],
               "clock": centres["org.kde.plasma.digitalclock"][:2],
               # the tray's expander arrow sits at its right end; the middle would hit an app icon
               "tray": (centres["org.kde.plasma.systemtray"][2] - 12, centres["org.kde.plasma.systemtray"][1])}

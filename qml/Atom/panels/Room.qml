@@ -5,12 +5,10 @@ import Atom
 import Rice
 import "parts"
 
-// The room (Atom RoomLight): the bedside lamp, the pixel screen and (when the service drives one) the LED
-// strip side by side. A light has its switch, light level, white (warm to cool), a colour field and
-// swatches, and its moods (the lamp also its animations); the screen its switch, brightness and what it
-// shows (the library's animations, playing, and its clock), with the way into the studio where they're
-// made. Match wallpaper under them. Opened from the status island's light button or the control center's
-// Room row; shows only what answers. A device that can't be reached says why, with a way to try again.
+// Generic Smart Room Lighting panel (Atom RoomLight connector): shows whichever local drivers are configured
+// in `~/.config/atom-plasma/room.json` and currently answering (primary light, accent strip, auxiliary
+// display, and optional wallpaper colour sync). Hardware drivers are user-local services outside the repo.
+// Opened from the status island's light button or the Control Center's Room section.
 FocusScope {
     id: rp
     property RicePalette ricePalette: null
@@ -32,7 +30,7 @@ FocusScope {
     readonly property real maxH: Screen.height > 0 ? Screen.height - u(150) : col.implicitHeight
     implicitHeight: Math.min(col.implicitHeight, maxH)
     function enter() { lights.refresh(); lights.loadScreenItems(); forceActiveFocus() }
-    function openStudio() { Shell.close(); Qt.openUrlExternally(lights.studioUrl) }
+    function openStudio() { if (lights.studioUrl) { Shell.close(); Qt.openUrlExternally(lights.studioUrl) } }
     Component.onCompleted: RoomLight.watch("room/" + screenName, true)
     Component.onDestruction: RoomLight.watch("room/" + screenName, false)
 
@@ -145,10 +143,9 @@ FocusScope {
         MouseArea { id: cm; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: card.picked() }
     }
 
-    // the lamp's swatches as hue/saturation, the strip's as hex (each light's own language)
-    readonly property var lampDots: [{ hue: 0, sat: 90 }, { hue: 22, sat: 100 }, { hue: 40, sat: 100 }, { hue: 140, sat: 80 },
-                                     { hue: 188, sat: 90 }, { hue: 224, sat: 85 }, { hue: 268, sat: 80 }, { hue: 332, sat: 68 }]
-    readonly property var stripDots: ["#ff1a1a", "#ff6a00", "#ffb000", "#d77757", "#33e07a", "#1ad1ff", "#3a6bff", "#9b4dff", "#ff4fa3"]
+    // swatches from the configured local drivers (or connector defaults)
+    readonly property var lampDots: lights.lampSwatches
+    readonly property var stripDots: lights.stripSwatches
     readonly property color stripColour: lights.strip.color || "#ffffff"
     readonly property bool lampFree: lights.lampOn && !lights.lampFlow && !lights.lampScene          // white or colour by hand
     readonly property string syncSource: {
@@ -177,7 +174,7 @@ FocusScope {
                 Layout.fillWidth: true
                 spacing: rp.u(1)
                 Text {
-                    text: "Room"
+                    text: lights.roomTitle
                     color: rp.pal.fg
                     font.family: Tokens.font.display
                     font.weight: Font.DemiBold
@@ -185,8 +182,9 @@ FocusScope {
                 }
                 Text {
                     text: !lights.present ? "Away from home" : lights.anyOn
-                        ? [lights.lampOn ? "Lamp on" : "", lights.stripOn ? "Strip on" : "",
-                           lights.screenOn ? "Screen on" : ""].filter(x => x).join("  ·  ")
+                        ? [lights.lampOn ? lights.lampShortLabel + " on" : "",
+                           lights.stripOn ? lights.stripShortLabel + " on" : "",
+                           lights.screenOn ? lights.displayShortLabel + " on" : ""].filter(x => x).join("  ·  ")
                         : "All off"
                     color: rp.pal.muted
                     font.family: Tokens.font.ui
@@ -206,7 +204,7 @@ FocusScope {
             Layout.fillWidth: true
             spacing: rp.u(12)
 
-            // ------------------------------------------------------------------ the lamp
+            // ------------------------------------------------------------------ primary light
             ColumnLayout {
                 visible: rp.showLamp
                 Layout.preferredWidth: rp.colW
@@ -216,8 +214,8 @@ FocusScope {
                 Tile {
                     Layout.fillWidth: true
                     pal: rp.pal; ui: rp.ui
-                    icon: lights.lampOn ? "light" : "light_off"
-                    label: "Bedside lamp"
+                    icon: lights.lampOn ? lights.lampIcon : lights.lampOffIcon
+                    label: lights.lampLabel
                     sub: lights.lampSummary
                     on: lights.lampOn
                     onToggled: lights.setLamp(!lights.lampOn)
@@ -237,7 +235,7 @@ FocusScope {
                     pal: rp.pal; ui: rp.ui
                     label: "White"
                     valueText: lights.lampCt + " K"
-                    from: 1700; to: 6500; step: 100
+                    from: lights.lampKelvinMin; to: lights.lampKelvinMax; step: 100
                     value: lights.lampCt
                     engaged: rp.lampFree && lights.lampMode === "white"
                     onMoved: v => lights.setLampCt(v)
@@ -256,29 +254,39 @@ FocusScope {
                     current: lights.lampMode === "colour" && rp.lampFree ? rp.lampDots.findIndex(d => d.hue === lights.lampHue && d.sat === lights.lampSat) : -1
                     onPicked: i => lights.setLampHsv(rp.lampDots[i].hue, rp.lampDots[i].sat)
                 }
-                Caption { pal: rp.pal; ui: rp.ui; text: "Moods"; Layout.topMargin: rp.u(2) }
+                Caption {
+                    visible: lights.lampMoodFlows.length > 0 || lights.lampScenes.length > 0
+                    pal: rp.pal; ui: rp.ui; text: "Moods"; Layout.topMargin: rp.u(2)
+                }
                 Flow {
+                    visible: lights.lampMoodFlows.length > 0 || lights.lampScenes.length > 0
                     Layout.fillWidth: true
                     spacing: rp.u(6)
-                    Chip {
-                        pal: rp.pal; ui: rp.ui; small: true
-                        glyph: "local_fire_department"; text: "Candle"
-                        selected: lights.lampFlow === "candle"
-                        onClicked: selected ? lights.stopLampFlow() : lights.startLampFlow("candle")
-                    }
                     Repeater {
-                        model: [{ id: "night", glyph: "bedtime", text: "Ultra night" }, { id: "cozy", glyph: "chair", text: "Cozy" },
-                                { id: "reading", glyph: "menu_book", text: "Reading" }, { id: "focus", glyph: "center_focus_strong", text: "Focus" }]
+                        model: lights.lampMoodFlows
                         Chip {
                             required property var modelData
                             pal: rp.pal; ui: rp.ui; small: true
-                            glyph: modelData.glyph; text: modelData.text
+                            glyph: modelData.glyph || ""
+                            text: modelData.text || modelData.id
+                            selected: lights.lampFlow === modelData.id
+                            onClicked: selected ? lights.stopLampFlow() : lights.startLampFlow(modelData.id)
+                        }
+                    }
+                    Repeater {
+                        model: lights.lampScenes
+                        Chip {
+                            required property var modelData
+                            pal: rp.pal; ui: rp.ui; small: true
+                            glyph: modelData.glyph || ""
+                            text: modelData.text || modelData.id
                             selected: lights.lampOn && (lights.lampScene === modelData.id || (modelData.id === "night" && lights.lampMode === "night"))
                             onClicked: lights.setLampScene(modelData.id)
                         }
                     }
                 }
                 RowLayout {
+                    visible: lights.lampAnimFlows.length > 0
                     Layout.fillWidth: true
                     Layout.topMargin: rp.u(2)
                     Caption { pal: rp.pal; ui: rp.ui; text: "Animation"; Layout.fillWidth: true }
@@ -296,15 +304,15 @@ FocusScope {
                     }
                 }
                 Flow {
+                    visible: lights.lampAnimFlows.length > 0
                     Layout.fillWidth: true
                     spacing: rp.u(6)
                     Repeater {
-                        model: [{ id: "breathe", text: "Breathe" }, { id: "drift", text: "Drift" }, { id: "sunset", text: "Sunset" },
-                                { id: "ocean", text: "Ocean" }, { id: "aurora", text: "Aurora" }]
+                        model: lights.lampAnimFlows
                         Chip {
                             required property var modelData
                             pal: rp.pal; ui: rp.ui; small: true
-                            text: modelData.text
+                            text: modelData.text || modelData.id
                             selected: lights.lampFlow === modelData.id
                             onClicked: selected ? lights.stopLampFlow() : lights.startLampFlow(modelData.id)
                         }
@@ -319,7 +327,7 @@ FocusScope {
                 color: C.alpha(rp.pal.edge, Tokens.alpha.outline)
             }
 
-            // ------------------------------------------------------------------ the strip
+            // ------------------------------------------------------------------ accent strip
             ColumnLayout {
                 visible: rp.showStrip
                 Layout.preferredWidth: rp.colW
@@ -329,8 +337,8 @@ FocusScope {
                 Tile {
                     Layout.fillWidth: true
                     pal: rp.pal; ui: rp.ui
-                    icon: lights.stripTrouble ? "bluetooth_disabled" : "wb_iridescent"
-                    label: "LED strip"
+                    icon: lights.stripTrouble ? "bluetooth_disabled" : lights.stripIcon
+                    label: lights.stripLabel
                     sub: lights.stripSummary
                     on: lights.stripOn && !lights.stripTrouble
                     busy: lights.stripBusy
@@ -350,9 +358,9 @@ FocusScope {
                         x: rp.u(12); y: rp.u(10)
                         width: parent.width - rp.u(24)
                         spacing: rp.u(8)
-                        Text {      // the service says what's wrong (and that it keeps trying)
+                        Text {      // the driver says what's wrong (and that it keeps trying)
                             Layout.fillWidth: true
-                            text: lights.strip.error || "The strip didn't answer."
+                            text: lights.strip.error || (lights.stripLabel + " didn't answer.")
                             wrapMode: Text.WordWrap
                             color: rp.pal.fgDim
                             font.family: Tokens.font.ui
@@ -389,7 +397,7 @@ FocusScope {
                     pal: rp.pal; ui: rp.ui
                     label: "White"
                     valueText: (lights.strip.kelvin || 4000) + " K"
-                    from: 2000; to: 6500; step: 100
+                    from: lights.stripKelvinMin; to: lights.stripKelvinMax; step: 100
                     value: lights.strip.kelvin || 4000
                     engaged: lights.stripOn && lights.strip.mode === "white" && !lights.sync.on
                     c0: "#ff9a3c"
@@ -410,40 +418,42 @@ FocusScope {
                     current: lights.strip.mode === "colour" && !lights.sync.on ? rp.stripDots.indexOf(String(lights.strip.color).toLowerCase()) : -1
                     onPicked: i => lights.setStripColour(rp.stripDots[i])
                 }
-                Caption { pal: rp.pal; ui: rp.ui; text: "Moods"; Layout.topMargin: rp.u(2) }
+                Caption {
+                    visible: lights.stripMoods.length > 0
+                    pal: rp.pal; ui: rp.ui; text: "Moods"; Layout.topMargin: rp.u(2)
+                }
                 Flow {
+                    visible: lights.stripMoods.length > 0
                     Layout.fillWidth: true
                     spacing: rp.u(6)
                     Repeater {
-                        model: [{ glyph: "bedtime", text: "Night", look: { color: "#ff7a1a", bright: 8 } },
-                                { glyph: "chair", text: "Cozy", look: { kelvin: 2700, bright: 35 } },
-                                { glyph: "menu_book", text: "Reading", look: { kelvin: 4000, bright: 80 } },
-                                { glyph: "center_focus_strong", text: "Focus", look: { kelvin: 5500, bright: 100 } },
-                                { glyph: "pets", text: "Clawd", look: { color: "#d77757", bright: 70 } }]
+                        model: lights.stripMoods
                         Chip {
                             required property var modelData
                             pal: rp.pal; ui: rp.ui; small: true
-                            glyph: modelData.glyph; text: modelData.text
+                            glyph: modelData.glyph || ""
+                            text: modelData.text || ""
                             onClicked: lights.setStripLook(modelData.look)
                         }
                     }
                 }
                 Chip {
+                    visible: lights.calibrateUrl !== ""
                     pal: rp.pal; ui: rp.ui; small: true
                     Layout.topMargin: rp.u(2)
-                    glyph: "palette"; text: "Calibrate colours"
-                    onClicked: { Shell.close(); Qt.openUrlExternally("http://127.0.0.1:48724/calibrate") }
+                    glyph: "palette"; text: lights.calibrateLabel
+                    onClicked: { Shell.close(); Qt.openUrlExternally(lights.calibrateUrl) }
                 }
             }
 
-            Rectangle {     // before the screen
+            Rectangle {     // before the display
                 visible: rp.showStrip && rp.showScreen
                 Layout.fillHeight: true
                 Layout.preferredWidth: 1
                 color: C.alpha(rp.pal.edge, Tokens.alpha.outline)
             }
 
-            // ------------------------------------------------------------------ the pixel screen
+            // ------------------------------------------------------------------ auxiliary display
             ColumnLayout {
                 visible: rp.showScreen
                 Layout.preferredWidth: rp.colW
@@ -453,8 +463,8 @@ FocusScope {
                 Tile {
                     Layout.fillWidth: true
                     pal: rp.pal; ui: rp.ui
-                    icon: lights.screenTrouble ? "bluetooth_disabled" : "grid_view"
-                    label: "Pixel screen"
+                    icon: lights.screenTrouble ? "bluetooth_disabled" : lights.displayIcon
+                    label: lights.displayLabel
                     sub: lights.screenSummary
                     on: lights.screenOn && !lights.screenTrouble
                     busy: lights.screenBusy
@@ -475,7 +485,7 @@ FocusScope {
                         spacing: rp.u(8)
                         Text {
                             Layout.fillWidth: true
-                            text: (lights.screen && lights.screen.error) || "The screen didn't answer."
+                            text: (lights.screen && lights.screen.error) || (lights.displayLabel + " didn't answer.")
                             wrapMode: Text.WordWrap
                             color: rp.pal.fgDim
                             font.family: Tokens.font.ui
@@ -528,7 +538,7 @@ FocusScope {
                 Text {
                     visible: lights.screenItems.length === 0
                     Layout.fillWidth: true
-                    text: "Draw something, or bring in a GIF or a video, in the studio: what you save there shows up here."
+                    text: "Items saved in your local driver's studio appear here."
                     wrapMode: Text.WordWrap
                     color: rp.pal.muted
                     font.family: Tokens.font.ui
@@ -539,8 +549,9 @@ FocusScope {
                     Layout.topMargin: rp.u(2)
                     spacing: rp.u(6)
                     Chip {
+                        visible: lights.studioUrl !== ""
                         pal: rp.pal; ui: rp.ui; small: true
-                        glyph: "brush"; text: "Open the pixel studio"
+                        glyph: "brush"; text: lights.studioLabel
                         onClicked: rp.openStudio()
                     }
                     Chip {
@@ -553,7 +564,7 @@ FocusScope {
             }
         }
 
-        // ------------------------------------------------------------------ both: match the wallpaper
+        // ------------------------------------------------------------------ wallpaper colour sync
         Rectangle {
             visible: lights.roomReachable && (rp.showStrip || rp.showLamp)
             Layout.fillWidth: true
@@ -576,16 +587,16 @@ FocusScope {
                         icon: "wallpaper"
                         label: "Match wallpaper"
                         sub: lights.sync.problem ? lights.sync.problem
-                           : rp.showStrip ? (lights.sync.on ? "Strip: its primary, lamp: its tertiary, from " + rp.syncSource
-                                                            : "Both lights take your wallpaper's colours")
-                           : lights.sync.on ? "The lamp takes its tertiary colour, from " + rp.syncSource
-                           : "The lamp takes your wallpaper's colour"
+                           : rp.showStrip ? (lights.sync.on ? lights.stripShortLabel + ": primary, " + lights.lampShortLabel.toLowerCase() + ": tertiary, from " + rp.syncSource
+                                                            : "Lights follow your wallpaper's colours")
+                           : lights.sync.on ? lights.lampShortLabel + " follows the tertiary colour, from " + rp.syncSource
+                           : lights.lampShortLabel + " follows your wallpaper's colour"
                         on: lights.sync.on
                         onToggled: lights.setSync({ on: !lights.sync.on })
                     }
                     Repeater {      // what they got
                         model: lights.sync.on && lights.sync.colours
-                               ? (rp.showStrip ? [{ g: "wb_iridescent", c: lights.sync.colours.strip }] : []).concat([{ g: "light", c: lights.sync.colours.lamp }])
+                               ? (rp.showStrip ? [{ g: lights.stripIcon, c: lights.sync.colours.strip }] : []).concat(rp.showLamp ? [{ g: lights.lampIcon, c: lights.sync.colours.lamp }] : [])
                                : []
                         Rectangle {
                             required property var modelData

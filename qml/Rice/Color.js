@@ -1,7 +1,11 @@
 .pragma library
 // Colour helpers shared by the rice widgets. They accept colours or "#rrggbb" strings.
 
-function rgb(c) { return Qt.lighter(c, 1) }
+function rgb(c) {
+    if (!c) return Qt.rgba(0, 0, 0, 0);
+    const r = Qt.lighter(c, 1);
+    return r || Qt.rgba(0, 0, 0, 0);
+}
 // "#rrggbb" (no alpha), what the theme engine and the settings store
 function hex(c) { return String(Qt.lighter(c, 1)).slice(0, 7) }
 

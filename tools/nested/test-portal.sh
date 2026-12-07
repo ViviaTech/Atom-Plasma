@@ -24,15 +24,15 @@ plugin=org.kde.plasma.panelspacer
 
 [Containments][1][Applets][4]
 immutability=1
-plugin=com.zinoxx.sysstats
+plugin=com.viviatech.sysstats
 
 [Containments][1][Applets][5]
 immutability=1
-plugin=com.zinoxx.shell
+plugin=com.viviatech.shell
 
 [Containments][1][Applets][6]
 immutability=1
-plugin=com.zinoxx.claudeusage
+plugin=com.viviatech.claudeusage
 
 [Containments][1][General]
 AppletOrder=2;3;6;4;5

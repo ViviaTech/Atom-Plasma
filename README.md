@@ -1,6 +1,6 @@
-# Atom Plasma
+# Atom (Atom Plasma)
 
-A KDE Plasma 6 rice driven by the wallpaper, by [ViVia Technologies](https://viviatechnologies.com/atomplasma/). Every screen gets its own wallpaper and palette, and the desktop follows them: the colour scheme, Plasma Style, bar islands, optical glass materials, terminals, VS Code, Zen, window borders, the login screen and keyboard lighting. It's built to hold up on whatever is plugged in: one laptop panel, seven monitors, a portrait 4K next to an 8K and an 800×800 panel.
+A KDE-backed **Desktop Shell and Modular Desktop Platform** by [ViVia Technologies](https://viviatechnologies.com/atomplasma/) ([GitHub](https://github.com/ViviaTech/Atom-Plasma)). Built non-invasively on top of KWin (Wayland), Qt 6, and KDE Frameworks 6, Atom replaces Plasma's user-facing surfaces (bar islands, morphing sheets, launcher, finder, window switcher, tray, notifications, Control Center, calendar, clipboard, power/splash/logout, and System Settings) with first-party QML, Python, C++20, C, and GLSL components driven by a per-screen adaptive wallpaper engine. It's built to hold up on whatever is plugged in: one laptop panel, seven monitors, a portrait 4K next to an 8K and an 800×800 panel.
 
 ## Showcase
 
@@ -71,22 +71,35 @@ rice.py bar style solid|satin|aurora|matte|clear|liquid|none
 
 ---
 
-## Misc Modules (Claude, Gemini, Voice & Custom Extensions)
+## Architecture (Three-Tier Modular Platform)
 
-Optional AI & desktop integrations are standalone **modules** managed in **Theme → Misc Modules** or via `rice.py modules`. Turn any module on/off independently without affecting others — or drop your own custom module (ChatGPT, Grok, Codex, etc.) into `~/.config/atom-plasma/modules/<id>/` (see [modules/README.md](modules/README.md)).
+Atom is organized into three explicit tiers behind one unified registry (`atom/modules.py`):
 
-### Claude + Clawd (`claude`)
-The meters island (and the desk clock on one screen) hosts **Clawd**, Claude Code's pixel-art creature, alongside Claude's double usage ring and session reset timer. Clawd reflects what Claude Code is doing in real time (typing, thinking, running commands, reading, web search, delegating to subagents, compacting), tires as usage fills, and enjoys thirty seasonal/weather-aware hobbies off duty. On the bar, Clawd hops dynamically between the meters island roof (when space above is clear), inside the island (when occluded by a window), and inside the usage popup when open.
+1. **Atom Core (Tier 1)** — Always-on desktop shell, pure design system (`qml/Rice/`), morphing sheets & GPU glass shaders (`qml/Atom/`, `pkg/atom-native/`), adaptive OKLab theme engine & EDID display reconciler (`atom/`, `bin/displayd.py`), standalone System Settings host (`pkg/atom-settings/`, `qml/AtomSettings/`), and release/rollback updater (`atom/updater.py`).
+2. **Native Modules (Tier 2)** — First-party desktop capabilities woven into Core and managed in **Settings → Atom → Features** (`auto | on | off`): `tiling`, `islands`, `keyboard_lights`, `battery_saver`, `boot_theme`, `login_theme`, `gamepad`, `tv_focus`, and `room` (a device-agnostic Smart Room Lighting connector driven by user-local drivers in `~/.config/atom-plasma/room.json`).
+3. **Optional & Drop-In Modules (Tier 3)** — Self-contained integrations under `modules/<id>/` (`claude`, `gemini`, `voice`, `update_check`) plus user drop-in modules in `~/.config/atom-plasma/modules/<id>/`, managed in **Theme → Misc Modules** or via `atom modules` (`rice.py modules`). Atom Core never hardcodes or branches on optional module IDs.
 
-Clawd reads activity from Claude Code hooks (`rice.py install` wires `~/.claude/settings.json`) and usage limits from `bin/claude-statusline.sh` + the 5-minute `atom-plasma-claude-usage` timer (`bin/claude-usage.py`). Toggle roof mascot, desk clock mascot, and 80% / 95% alerts individually in **Theme → Misc Modules**.
+---
 
-### Gemini (`gemini`)
+## Optional Modules (Claude, Gemini, Voice, Update Check & Custom Extensions)
+
+Optional AI, voice, and distro integrations live self-contained under `modules/<id>/` and are managed in **Theme → Misc Modules** or via `atom modules`. Turn any module on/off independently without affecting Core — or drop your own custom module (ChatGPT, Grok, Codex, etc.) into `~/.config/atom-plasma/modules/<id>/` (see [modules/README.md](modules/README.md)).
+
+### Claude + Clawd (`modules/claude/`)
+The meters island (and the desk clock on one screen via a dynamic desk overlay) hosts **Clawd**, Claude Code's pixel-art creature, alongside Claude's double usage ring and session reset timer. Clawd reflects what Claude Code is doing in real time (typing, thinking, running commands, reading, web search, delegating to subagents, compacting), tires as usage fills, and enjoys thirty seasonal/weather-aware hobbies off duty. On the bar, Clawd hops dynamically between the meters island roof (when space above is clear), inside the island (when occluded by a window), and inside the usage popup when open.
+
+Clawd reads activity from Claude Code hooks (`atom install` wires `~/.claude/settings.json` through `modules/claude/setup.py`) and usage limits from `modules/claude/bin/claude-statusline.sh` + the 5-minute `atom-plasma-claude-usage` timer (`modules/claude/bin/claude-usage.py`). Toggle roof mascot, desk clock mascot, and 80% / 95% alerts individually in **Theme → Misc Modules**.
+
+### Gemini (`modules/gemini/`)
 A minimalist Gemini-inspired usage widget sitting right alongside Claude on the meters island (or completely standalone if you don't use Claude):
 - **Gemini 4-point star + horizon usage meter** showing your remaining quota and reset countdown (with a full per-model / Flash / Pro quota breakdown popup).
 - **Selectable star palette:** switch live between **Gemini gradient** (iridescent violet→blue→cyan) and **4-colour star** (classic Google/Gemini four-point hues).
-- **Antigravity gravity waves:** soft organic radial gravitational ripples emit around the star whenever Gemini / Antigravity is actively working — driven event-by-event via Gemini CLI hooks (`bin/gemini-hook.sh`) and live T3 Code session activity (`bin/t3-activity.py` watching T3 Code's SQLite WAL via `FileWatch`, 0% idle polling).
+- **Antigravity gravity waves:** soft organic radial gravitational ripples emit around the star whenever Gemini / Antigravity is actively working — driven event-by-event via Gemini CLI hooks (`modules/gemini/bin/gemini-hook.sh`) and live T3 Code session activity (`modules/gemini/bin/t3-activity.py` watching T3 Code's SQLite WAL via `FileWatch`, 0% idle polling).
 
-### Voice Agent (`voice`, off by default)
+### Update Check (`modules/update-check/`)
+Daily Arch/CachyOS + CVE update advisor (`modules/update-check/bin/update-check.py` + `atom-plasma-update-check.timer`). Publishes structured update notices to `~/.cache/cachy-update.json` and renders them through the desk clock's generic notice overlay API (works standalone or coordinated with Clawd when both are enabled).
+
+### Voice Agent (`modules/voice/`, off by default)
 Say **"hey Jarvis"** from anywhere (a game, a film) and talk to your desktop. It answers out loud, keeps listening a
 few seconds after each answer so a conversation needs the name only once, checks the system (desktop, audio, GPU,
 network, disk, errors, updates), controls media and volume, looks at the screen, sets timers, searches the web, and
@@ -115,52 +128,58 @@ Haiku subagent in the background, and asks "Sonnet or Opus?" before real work un
 
 ## The Shell
 
-The bar's widgets are islands, and their panels all open on one morphing sheet per screen: it grows out of the island you clicked, glides smoothly to another island while you move along the bar, and folds back when it closes (`qml/Atom`, hosted by `com.zinoxx.shell` on every bar).
+The bar's widgets are islands, and their panels all open on one morphing sheet per screen: it grows out of the island you clicked, glides smoothly to another island while you move along the bar, and folds back when it closes (`qml/Atom`, hosted by `com.viviatech.shell` on every bar).
 
 - **Launcher** (*Atom's* & *Simplified*, opened via the jewel or `Meta`): minimizes the current screen's windows into their pins and opens under the top band. **Atom's** arranges your apps as orbital rings around a glass core (up/down turns a ring, left/right steps rings, wheel turns, games as banners); **Simplified** presents rows of tiles under a hero banner. Typing searches immediately. The shared **Theme page** puts your live desk map, Wallpapers (sorted by accent hue with mood filters + built-in Wallhaven search), Colours, Saved looks, Launcher, Desktop, Lighting, and Misc Modules all on one screen.
 - **Finder** (KRunner replacement): `Alt+Space`, `Alt+F2`, Search key, or typing on the bare desktop opens search on a floating frosted plate over your windows (`Alt+Shift+F2` searches the clipboard).
 - **Atom Manager** (bottom-right gear, `F1`, or controller `View`): version & channel updater, `rice.py doctor` health checks with fixes, credits, and machine diagnostics.
 - **Power** (power button on the status island or launcher): a circular backdrop ripple (with curved optical meniscus in Liquid glass) spreads across every monitor and presents session actions.
 - **Game controller & On-Screen Keyboard** (`bin/pad.py`, `atom-plasma-pad` service): full couch/TV desktop control with D-pad/stick navigation, automatic pause while a game has focus, and a themed on-screen keyboard (`pkg/atom-pad-im` input method supporting full layouts & accents).
-- **Status island, Notifications & Calendar**: replaces Plasma's system tray with stacked quiet icons, notification beads, a unified Control Center (Wi-Fi, Bluetooth, DND, night light, power profile, battery saver, per-app volume, per-screen brightness, media controls, and optional room-lights bridge), toast cards growing out of the status island, Portuguese holidays + Google Calendar (`bin/agenda.py`), and clipboard history on `Meta+V`.
+- **Atom Settings** (`pkg/atom-settings/`, `qml/AtomSettings/`): standalone C++20/Qt6/KF6 System Settings host that discovers and hosts KDE QML KCMs at runtime via `KQuickConfigModuleLoader`, applies Atom's glass skin (`UrlInterceptor` + generated Union CSS + per-process color scheme), provides explicit Apply/Discard semantics, a custom `DisplayPage`, and Atom's native module pages (`Features`, `Battery saver`, `Controller`).
+- **Status island, Notifications & Calendar**: replaces Plasma's system tray with stacked quiet icons, notification beads, a unified Control Center (Wi-Fi, Bluetooth, DND, night light, power profile, battery saver, per-app volume, per-screen brightness, media controls, and the optional user-configured Room connector), toast cards growing out of the status island, holidays + Google Calendar (`bin/agenda.py`), and clipboard history on `Meta+V`.
 
 ---
 
-## Features
+## Native Modules (`Features`)
 
-Each feature is `auto` (on when the machine has what it needs), `on` or `off`. Set them under `features` in `~/.config/atom-plasma/settings.json`, and check status with `./rice.py doctor`:
+Each native module supports `auto` (on when the machine has what it needs), `on`, or `off`. Manage them in **Settings → Atom → Features** or with `atom modules mode <id> auto|on|off`, and check status with `atom doctor`:
 
-| Feature | Needs |
-| --- | --- |
-| `claude`: Clawd and Claude usage on the bar, desk and popups (also toggled in Misc Modules) | Claude Code |
-| `tiling`: per-screen auto-tiling, a bar toggle, `Meta+Alt+T` | Krohnkite |
-| `islands`: the bar's glass islands | Panel Colorizer |
-| `keyboard_lights`: keyboard RGB in the screen's accents | an ASUS laptop (`asusd`) or a Razer keyboard |
-| `battery_saver`: the launcher's battery saver card | a battery |
-| `update_check`: a daily check for important updates | Arch/CachyOS and Claude Code |
-| `boot_theme` / `login_theme`: boot menu, splash and login screen | Limine + Plymouth / Plasma Login Manager |
+| Module | What it provides | Auto-enables when |
+| --- | --- | --- |
+| `tiling` | Per-screen auto-tiling, bar toggle, `Meta+Alt+T` | Krohnkite installed |
+| `islands` | Glass island bar layout | Panel Colorizer installed |
+| `keyboard_lights` | Keyboard RGB synced to screen accents | ASUS (`asusd`) or Razer keyboard |
+| `battery_saver` | Laptop battery refresh-rate & power saver (never degrades Wi-Fi/BT) | Battery present |
+| `boot_theme` | Boot menu & splash in the active theme | Limine + Plymouth |
+| `login_theme` | Login screen synced to the active theme | Plasma Login Manager |
+| `gamepad` | Couch/TV game controller navigation + themed OSK | Writable `/dev/uinput` + `evdev` |
+| `tv_focus` | Single-TV display switch with EDID layout & window snapshot/restore | Always available |
+| `room` | Generic Smart Room Lighting connector & UI shell | Local drivers in `~/.config/atom-plasma/room.json` |
 
 ---
 
 ## Commands
 
+`atom install` links `~/.local/bin/atom` as the canonical CLI (`rice.py` remains 100% compatible as a shim):
+
 ```
-rice.py next|prev|random|<image> [--screen focused|all|<output>]   set wallpaper and re-theme from it
-rice.py preset save|load|delete <name>                             saved looks: every screen's wallpaper & colours
-rice.py theme show|set|reset ...                                   hand-picked colours & mood per screen
-rice.py backdrop solid|satin|aurora|matte|clear|liquid|none        launcher & power page backdrop material
-rice.py bar style solid|satin|aurora|matte|clear|liquid|none       taskbar islands & popup sheets material
-rice.py modules list|enable|disable|set ...                        toggle & configure Misc Modules (claude, gemini, custom)
-rice.py launcher style simplified|atom | launcher size F           launcher style and scale
-rice.py ui show|set ... | top size F                               taskbar and top bar sizing
-rice.py walls-index                                                index wallpapers (mood, hue, palette)
-bin/pad.py status | mode auto|desktop|game                         game controller daemon (atom-plasma-pad.service)
-rice.py tiling toggle|tile|float [--screen ...]                    auto-tiling per screen
-rice.py displays [--fix]                                           monitors, arrangement, sizes
-rice.py install | doctor | setup                                   install, verify, one-time system setup
+atom next|prev|random|<image> [--screen focused|all|<output>]   set wallpaper and re-theme from it
+atom preset save|load|delete <name>                             saved looks: every screen's wallpaper & colours
+atom theme show|set|reset ...                                   hand-picked colours & mood per screen
+atom backdrop solid|satin|aurora|matte|clear|liquid|none        launcher & power page backdrop material
+atom bar style solid|satin|aurora|matte|clear|liquid|none       taskbar islands & popup sheets material
+atom modules list [--tier native|optional|user|all]             inspect tiered modules
+atom modules mode <id> auto|on|off | enable|disable|set ...     toggle & configure native or optional modules
+atom launcher style simplified|atom | launcher size F           launcher style and scale
+atom ui show|set ... | top size F                               taskbar and top bar sizing
+atom walls-index                                                index wallpapers (mood, hue, palette)
+bin/pad.py status | mode auto|desktop|game                      game controller daemon (atom-plasma-pad.service)
+atom tiling toggle|tile|float [--screen ...]                    auto-tiling per screen
+atom displays [--fix]                                           monitors, arrangement, sizes
+atom install | doctor | setup                                   install, verify, one-time system setup
 ```
 
-Shortcuts: `Meta` opens the launcher; `Meta+V` clipboard history; `Meta+Alt+N` / `B` next or previous wallpaper; `Meta+Alt+Shift+N` random wallpaper; `Meta+Shift+W` Theme page; `Meta+Alt+T` auto-tiling toggle.
+Shortcuts: `Meta` opens the launcher; `Meta+V` clipboard history; `Meta+Alt+N` / `B` next or previous wallpaper; `Meta+Alt+Shift+N` random wallpaper; `Meta+Shift+W` Theme page; `Meta+Alt+T` auto-tiling toggle; `Meta+I` Atom Settings.
 
 ---
 
@@ -168,20 +187,21 @@ Shortcuts: `Meta` opens the launcher; `Meta+V` clipboard history; `Meta+Alt+N` /
 
 | Path | What |
 | --- | --- |
-| `atom/` | Python engine: displays, reconcile, palettes (OKLab moods), screens, presets, KDE/KWin/apps theming, panels (`panel.py`), modular extensions (`modules.py`, `gemini.py`), tiling, caps, install, doctor |
-| `rice.py` | Main CLI entry point |
-| `modules/` | Built-in standalone Misc Modules manifests (`claude/`, `gemini/`) and developer guide (`modules/README.md`) |
-| `bin/` | Units, widgets, shortcuts and hooks: display watcher, keyboard RGB, weather, agenda, updater, Clawd hooks & status line, Gemini CLI hook (`gemini-hook.sh`) & T3 Code activity watcher (`t3-activity.py`), wallhaven |
-| `qml/Rice/` | Shared QML (`import Rice`): design tokens, per-screen `RicePalette`, Clawd, `ClaudeUsage`, `GeminiUsage`, `GeminiActivity`, controls |
-| `qml/Atom/` | Shell QML (`import Atom`): switchboard, morphing sheet (`Glass.qml`, `Sheet.qml`), backdrops & optical shaders (`Backdrop.qml`, `LiquidBar.qml`, `liquid_backdrop.frag.qsb`, `aurora_backdrop.frag.qsb`, `liquid_glass.frag.qsb`), panels, toasts, power overlay, on-screen keyboard |
-| `plasmoids/` | Plasma 6 widgets: launcher, Glimpse, desk clock, clock & status islands, system rings, `com.zinoxx.claudeusage`, `com.zinoxx.geminiusage`, session, tiling toggle, shell host |
-| `lnf/` | Look-and-feel package: splash and logout screens |
+| `bin/atom`, `rice.py` | Canonical `atom` CLI entrypoint (symlinked to `~/.local/bin/atom`) and backwards-compatible `rice.py` implementation |
+| `atom/` | Python engine: unified tiered module registry (`modules.py`), capabilities (`caps.py`), displays & reconciler, OKLab palettes & presets, KDE/KWin/apps theming, bar islands (`panel.py`), updater, install, doctor |
+| `modules/` | Self-contained built-in Optional Modules (`claude/`, `gemini/`, `voice/`, `update-check/`), each with its own `module.json`, `setup.py`, and optional `plasmoid/`, `qml/`, `bin/`, `systemd/` plus [modules/README.md](modules/README.md) |
+| `bin/` | Core helper scripts for units, widgets, and shortcuts: `atom`, `displayd.py`, `rgb.py`, `pad.py`, `tv-focus.py`, `weather.py`, `agenda.py`, `wallhaven.py`, `battery-saver.py`, `systemsettings` |
+| `qml/Rice/` | Pure Design System & generic primitives (`import Rice`): generated `Tokens`, per-screen `RicePalette`, `WatchedJson`, `PortalHost`, `RiceShell`, `BarFit`, colour/motion helpers (`C`, `M`) |
+| `qml/Atom/` | Desktop Shell (`import Atom`): switchboard (`Shell`), morphing sheets & optical shaders (`Backdrop`, `LiquidBar`, `Glass`), panels (`Control`, `Calendar`, `Clipboard`, `Room`, …), generic `RoomLight` connector, toasts, power overlay, on-screen keyboard |
+| `qml/AtomSettings/` | Standalone System Settings UI, custom `DisplayPage`, Atom native module pages (`AtomFeaturesPage`, `AtomBatteryPage`, `AtomPadPage`), and Kirigami/Union skin components |
+| `plasmoids/` | Core Plasma 6 widgets (`com.viviatech.{launcher,glimpse,desk,clock,status,sysstats,session,tiling,shell}`) |
+| `lnf/` | Look-and-feel package (`com.viviatech.rice`): splash and logout screens |
 | `plasma-style/`, `kwin/`, `templates/`, `shell/` | Plasma Style generator, KWin effects & `rice_islands` script, config templates, shell rice |
-| `systemd/` | User units: display watcher, keyboard lighting, Claude usage timer, update check, pad daemon |
-| `pkg/` | PKGBUILDs for patched dependencies (per-output rounded corners, BlueZ) and native modules (`atom-native`, `atom-pad-im`) |
-| `docs/` | Architecture notes (`ARCHITECTURE.md`) and showcase screenshots (`docs/showcase/`) |
-| `tests/` | `python3 -m unittest discover -s tests` (golden outputs, 20+ display topologies, modules, material shaders, `qmllint`) |
-| `tools/nested/` | Isolated nested KWin + plasmashell test harness and showcase capture scripts |
+| `systemd/` | Core & native module user units (display watcher, updater, keyboard RGB, pad daemon) |
+| `pkg/` | Native builds (`atom-native` C++ QML plugin, `atom-settings` C++20/Qt6/KF6 host, `atom-pad-im` Wayland IM) and optional PKGBUILDs |
+| `docs/` | Architecture notes ([ARCHITECTURE.md](docs/ARCHITECTURE.md)) and showcase screenshots (`docs/showcase/`) |
+| `tests/` | `python3 -m unittest discover -s tests` (golden outputs, 20+ display topologies, module boundary guards, material shaders, offscreen QML tests, `qmllint`) |
+| `tools/nested/` | Isolated nested KWin + plasmashell test harness and Atom Settings 57-KCM conformance suite |
 
 User settings live in `~/.config/atom-plasma/settings.json` (overriding `settings.default.json`). State lives in `~/.local/state/rice/` and caches in `~/.cache/rice/`.
 

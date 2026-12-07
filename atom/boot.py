@@ -47,7 +47,7 @@ SHOTS = CACHE / "shots/boot"
 LIMINE_CONF = Path("/boot/limine.conf")
 PLY_DIR = Path("/usr/share/plymouth/themes/rice")
 GREETER = Path("/var/lib/plasmalogin")
-SPLASH_IMAGES = HOME / ".local/share/plasma/look-and-feel/com.zinoxx.rice/contents/splash/images"
+SPLASH_IMAGES = HOME / ".local/share/plasma/look-and-feel/com.viviatech.rice/contents/splash/images"
 FRAMES = 60
 
 

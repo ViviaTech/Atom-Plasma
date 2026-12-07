@@ -102,7 +102,7 @@ Window {
                     }
                 }
                 Ring { Layout.preferredWidth: 150; Layout.preferredHeight: 150; value: 64; pace: 40; label: "Session"; instant: true; from: main.primary; to: main.tertiary; track: C.alpha(main.fg, 0.08); textColor: main.fg; subColor: main.fgDim; paceColor: main.fg }
-                Clawd { px: 6; animate: false; mood: "happy"; working: true; pal: main.values }
+                Emblem { Layout.preferredWidth: 88; Layout.preferredHeight: 88; c1: main.primary; c2: main.tertiary; c3: main.secondary; c4: main.teal; glow: main.primary }
                 Item { Layout.fillWidth: true }
                 Column {
                     spacing: Tokens.space.xs

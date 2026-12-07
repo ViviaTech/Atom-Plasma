@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Weather for the desktop clock (com.zinoxx.desk): Open-Meteo, no API key, cached in
+"""Weather for the desktop clock (com.viviatech.desk): Open-Meteo, no API key, cached in
 ~/.cache/rice/weather.json and refreshed at most every 15 minutes.
 
     weather.py              print the weather (fetching first when the cache is stale)

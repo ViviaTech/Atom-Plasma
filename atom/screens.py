@@ -30,18 +30,35 @@ def screens(cfg=None):
     cfg = util.settings() if cfg is None else cfg
     ds = outputs()
     try:
-        desks = json.loads(panel.shell(util.script("desktops")))
+        desks = json.loads(panel.shell(util.script("desktops", conns=[o.connector for o in ds])))
     except (subprocess.CalledProcessError, ValueError):
         return []
+    active = [o for o in ds if not o.mirror]
+    by_conn = {o.connector: o for o in active}
+    ox0 = min((o.x for o in active), default=0.0)
+    oy0 = min((o.y for o in active), default=0.0)
+    dx0 = min((d["x"] for d in desks), default=0.0)
+    dy0 = min((d["y"] for d in desks), default=0.0)
     found = {}
     for d in desks:
-        # the display at this desktop's place; mirrored outputs share one, and Plasma shows one desktop there
-        near = [o for o in ds if not o.mirror and abs(o.x - d["x"]) <= MATCH and abs(o.y - d["y"]) <= MATCH]
-        if not near:
-            util.warn("desktop %s on Plasma screen %s at %s,%s matches no output (%s)", d["id"], d["screen"],
-                      d["x"], d["y"], ", ".join(f"{o.connector}@{o.x:g},{o.y:g}" for o in ds))
-            continue
-        o = min(near, key=lambda o: abs(o.x - d["x"]) + abs(o.y - d["y"]))
+        # 1. Exact connector match from plasmashell's screenForConnector() (immune to coordinate shifts/overlaps)
+        o = by_conn.get(d.get("connector") or "")
+        if o is None:
+            # 2. Raw or origin-normalized coordinate match (Plasma normalizes desktop coords to 0,0)
+            near = [x for x in active if abs(x.x - d["x"]) <= MATCH and abs(x.y - d["y"]) <= MATCH]
+            if not near:
+                near = [x for x in active
+                        if abs((x.x - ox0) - (d["x"] - dx0)) <= MATCH
+                        and abs((x.y - oy0) - (d["y"] - dy0)) <= MATCH]
+            if not near:
+                util.warn("desktop %s on Plasma screen %s at %s,%s matches no output (%s)", d["id"], d["screen"],
+                          d["x"], d["y"], ", ".join(f"{x.connector}@{x.x:g},{x.y:g}" for x in ds))
+                continue
+            dw, dh = d.get("w") or 0, d.get("h") or 0
+            o = min(near, key=lambda x: (
+                min(abs(x.x - d["x"]) + abs(x.y - d["y"]),
+                    abs((x.x - ox0) - (d["x"] - dx0)) + abs((x.y - oy0) - (d["y"] - dy0))),
+                abs(round(x.w) - dw) + abs(round(x.h) - dh) if dw and dh else 0))
         s = found.setdefault(o.connector, dict(
             id=o.id, name=o.connector, label=o.label, screen=d["screen"], x=d["x"], y=d["y"],
             w=round(o.w), h=round(o.h), main=d["screen"] == 0, desktops=[], image="",
@@ -51,7 +68,7 @@ def screens(cfg=None):
         img = d["image"].removeprefix("file://")
         if not s["image"] and img and Path(img).is_file():
             s["image"] = img
-    out = sorted(found.values(), key=lambda s: s["x"])
+    out = sorted(found.values(), key=lambda s: (s["x"], s["y"]))
     if ds:
         for i, conn in displays.remember(ds).items():
             util.log("display %s moved from %s to %s", i, conn, next(d.connector for d in ds if d.id == i))
@@ -280,7 +297,7 @@ def screen_palette(s, img, cfg, overrides=None, fallback=None, desk=None):
                 _standard=s.get("comfort", 1.0),                            # the screen's standard size (the launcher's base)
                 _topScale=top_scale(s, cfg),                                # size of the top bar (Glimpse's band)
                 _display={k: s["display"][k] for k in ("id", "name", "label", "portrait", "sharedEdges", "scale")},
-                _layout=desk_layout(img, s),                                # the desktop widgets' places (com.zinoxx.desk)
+                _layout=desk_layout(img, s),                                # the desktop widgets' places (com.viviatech.desk)
                 _desk=desk or {"media": False, "clawd": False, "theme": ""},
                 _floor=panel.floor(p))                                      # the docked bar's floor (Atom FloorWindow)
 
@@ -292,11 +309,18 @@ def apply_screens(ss, cfg, fallback):
     ovs = presets.overrides()
     music = media_screen(ss, cfg)
     theme_name = presets.current_theme(ss, ovs)
-    clawd_on = modules.is_enabled("claude", cfg) and bool(modules.module_config("claude", cfg).get("clawd_desk", True))
+    desk_mods = modules.desk_flags(cfg)
+    desk_ovs = modules.desk_overlays(cfg)
     for s in ss:
         img = Path(s["image"]) if s["image"] else None
-        p = screen_palette(s, img, cfg, ovs.get(s["id"]), fallback,
-                           {"media": s["name"] == music, "clawd": (s["name"] == music) and clawd_on, "theme": theme_name})
+        is_media = s["name"] == music
+        desk = {
+            "media": is_media,
+            **{k: is_media and v for k, v in desk_mods.items()},
+            "overlays": desk_ovs if is_media else [],
+            "theme": theme_name,
+        }
+        p = screen_palette(s, img, cfg, ovs.get(s["id"]), fallback, desk)
         util.write_if_changed(STATE / f"palette-{s['name']}.json", json.dumps(p, indent=2) + "\n")
         pals[s["screen"]] = p
     try:

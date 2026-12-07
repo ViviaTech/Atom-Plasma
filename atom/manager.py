@@ -116,15 +116,18 @@ def system():
 
 
 def features(cfg=None):
+    from . import modules
     cfg = util.settings() if cfg is None else cfg
-    found = caps.found()
     out = []
-    for name, (needs, what) in caps.FEATURES.items():
-        setting = str((cfg.get("features") or {}).get(name, "auto")).lower()
-        missing = [n for n in needs if not found.get(n)]
-        if name == "keyboard_lights" and not (found["asus_keyboard"] or found["razer"]):
-            missing = ["an ASUS or Razer keyboard"]
-        out.append({"id": name, "on": caps.feature(name, cfg), "setting": setting, "what": what, "missing": missing})
+    for m in modules.discover():
+        out.append({
+            "id": m["id"],
+            "tier": m["tier"],
+            "on": modules.is_enabled(m["id"], cfg),
+            "setting": modules.mode(m["id"], cfg),
+            "what": m["subtitle"],
+            "missing": modules.missing_capabilities(m),
+        })
     return out
 
 
@@ -148,15 +151,9 @@ def contributors():
             count[n] = count.get(n, 0) + 1
     people = sorted(count.items(), key=lambda kv: -kv[1])
     ai = {"Claude": "AI pair programmer (Anthropic)", "Gemini": "AI pair programmer (Google)"}
-    author_done = False
     out = []
     for n, c in people:
-        if n in ai:
-            role = ai[n]
-        elif not author_done:
-            role, author_done = "Author", True
-        else:
-            role = "Contributor"
+        role = ai.get(n, "Contributor")
         out.append({"name": n, "commits": c, "role": role})
     return out
 

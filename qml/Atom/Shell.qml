@@ -3,7 +3,7 @@ import QtQuick
 import Atom.Native
 
 // The rice shell's switchboard: which panel is open, on which screen, and the island it grew from.
-// Bar widgets (islands) ask for panels; each screen's host (com.zinoxx.shell) draws them on its sheet.
+// Bar widgets (islands) ask for panels; each screen's host (com.viviatech.shell) draws them on its sheet.
 // plasmashell loads every widget in one QML engine and Atom is imported by URI (QML_IMPORT_PATH), so
 // this is one object for all of them. Plain data only crosses here (strings, numbers, plain objects):
 // widgets load Rice from their own paths, so their Rice types never match the host's.
@@ -13,7 +13,8 @@ QtObject {
     id: shell
 
     // what the sheet can show: kind -> the panel's QML (each takes ricePalette, screenName, ui, kind, args).
-    // Any bar widget using Rice.PortalHost auto-registers its kind to portalUrl on demand.
+    // Any bar widget using Rice.PortalHost auto-registers its kind to portalUrl on demand; modules may also
+    // register custom panel URLs dynamically via Shell.registerPanel(kind, url).
     readonly property url portalUrl: Qt.resolvedUrl("panels/Portal.qml")
     property var panels: ({
         calendar: Qt.resolvedUrl("panels/Calendar.qml"),
@@ -22,12 +23,16 @@ QtObject {
         clipboard: Qt.resolvedUrl("panels/Clipboard.qml"),
         room: Qt.resolvedUrl("panels/Room.qml"),
         stats: portalUrl,
-        claude: portalUrl,
-        gemini: portalUrl,
         apps: portalUrl,        // the status island's stack of quiet apps
         demo: Qt.resolvedUrl("panels/Demo.qml"),
         demo2: Qt.resolvedUrl("panels/Demo.qml"),
     })
+    function registerPanel(k, url) {
+        if (!k || !url || panels[k] === url) return
+        const p = Object.assign({}, panels)
+        p[k] = url
+        panels = p
+    }
 
     // the open panel ("" = none), the screen it's on, the island it grew from ({ x, y, width, height },
     // global logical px) and anything the panel was opened with (e.g. the notification group to show)
@@ -177,11 +182,7 @@ QtObject {
     property var portals: ({})
     function portal(scr, k, component) {
         if (!scr || !k) return
-        if (!(k in panels)) {
-            const p = Object.assign({}, panels)
-            p[k] = portalUrl
-            panels = p
-        }
+        if (!(k in panels)) registerPanel(k, portalUrl)
         const next = Object.assign({}, portals)
         next[scr + "/" + k] = component
         portals = next

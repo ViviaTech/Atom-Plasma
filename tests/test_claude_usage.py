@@ -20,8 +20,8 @@ def load(name, path):
     return module
 
 
-cu = load("claude_usage", ROOT / "bin/claude-usage.py")
-alerts = load("claude_alerts", ROOT / "plasmoids/com.zinoxx.claudeusage/contents/code/alerts.py")
+cu = load("claude_usage", ROOT / "modules/claude/bin/claude-usage.py")
+alerts = load("claude_alerts", ROOT / "modules/claude/plasmoid/contents/code/alerts.py")
 
 # what the endpoint answers (its shape as Claude Code's /usage reads it)
 ANSWER = {

@@ -1,16 +1,16 @@
-"""What this machine has, and which of the rice's features are on.
+"""What this machine has, and backwards-compatible feature queries backed by `atom.modules`.
 
-Each feature is "auto" (on when the machine has what it needs), "on" or "off" in settings.json
-`features` {name: auto|on|off}. The rice asks feature(name) before doing anything that needs hardware or
-software another machine may not have, so the same repo runs anywhere: a desktop PC gets no battery saver,
-a machine without Claude Code no Clawd, a non-Arch system no update check.
+`found()` probes hardware and installed software once per process.
+Feature/module enablement (`auto | on | off`) is unified in `atom/modules.py`; `caps.feature()`
+and `caps.report()` delegate to it so existing callers and `settings.json` `features.*` stay
+100% compatible.
 
     caps.report()      what was found and what's on (rice.py doctor shows it)
 """
 import functools
 import glob
-import os
 import importlib.util
+import os
 import shutil
 from pathlib import Path
 
@@ -49,10 +49,12 @@ def found():
         "vscode": bool(shutil.which("code")),
         "zen": (HOME / ".local/share/zen").is_dir() or bool(shutil.which("zen-browser")),
         "uinput": os.access("/dev/uinput", os.W_OK) and importlib.util.find_spec("evdev") is not None,
+        "room_drivers": (HOME / ".config/atom-plasma/room.json").is_file(),
     }
 
 
-# feature -> (what it needs: all of these capabilities, what it does)
+# Legacy feature table kept for backwards compatibility with callers inspecting caps.FEATURES.
+# Source of truth for module metadata, capabilities, tiers and enablement lives in atom/modules.py.
 FEATURES = {
     "claude": (["claude"], "Clawd and Claude usage on the bar, desk and popups (Claude Code)"),
     "gemini": (["gemini"], "Gemini horizon usage meter and Antigravity gravity waves on the bar and popup"),
@@ -64,33 +66,37 @@ FEATURES = {
     "boot_theme": (["limine", "plymouth"], "boot menu and splash theming (Limine + Plymouth)"),
     "login_theme": (["plasma_login"], "the login screen follows the theme (Plasma Login Manager)"),
     "gamepad": (["uinput"], "a game controller drives the desktop: pointer, scrolling, keys, the launcher, an on-screen keyboard"),
+    "tv_focus": ([], "single-TV display switch with EDID layout and window snapshot/restore"),
+    "room": (["room_drivers"], "smart room lighting connector and UI shell (local drivers in ~/.config/atom-plasma/room.json)"),
 }
 
 
 def feature(name, cfg=None):
-    """Is this feature on? settings modules.<name>.enabled (if set), else features.<name>: on | off | auto."""
+    """Is this feature/module on? Delegates to the unified registry in `atom.modules`."""
+    from . import modules
     cfg = util.settings() if cfg is None else cfg
-    mod = (cfg.get("modules") or {}).get(name)
-    if isinstance(mod, dict) and isinstance(mod.get("enabled"), bool):
-        return mod["enabled"]
+    if modules.get(name) is not None:
+        return modules.is_enabled(name, cfg)
+    # Fallback for any ad-hoc capability name not registered as a module
     want = str(((cfg.get("features") or {}).get(name, "auto"))).lower()
     if want in ("on", "true", "1"):
         return True
     if want in ("off", "false", "0"):
         return False
     needs, _ = FEATURES.get(name, ([], ""))
-    if name == "keyboard_lights":
-        return found()["asus_keyboard"] or found()["razer"]
     return all(found().get(n) for n in needs)
 
 
 def report(cfg=None):
+    from . import modules
     cfg = util.settings() if cfg is None else cfg
     f = found()
     lines = ["found:    " + ", ".join(k for k, v in f.items() if v),
              "missing:  " + (", ".join(k for k, v in f.items() if not v) or "nothing")]
-    for name, (needs, what) in FEATURES.items():
-        setting = (cfg.get("features") or {}).get(name, "auto")
-        lines.append(f"{'on ' if feature(name, cfg) else 'off'}  {name:<16} {what}"
+    for m in modules.discover():
+        setting = modules.mode(m["id"], cfg)
+        on = modules.is_enabled(m["id"], cfg)
+        tag = f"[{m['tier']}]"
+        lines.append(f"{'on ' if on else 'off'}  {m['id']:<16} {tag:<10} {m['subtitle']}"
                      + (f"  [set {setting}]" if setting != "auto" else ""))
     return "\n".join(lines)

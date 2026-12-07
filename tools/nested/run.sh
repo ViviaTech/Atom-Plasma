@@ -36,15 +36,22 @@ if [ ! -x "$fake/fakein" ] || [ "$here/fakein.c" -nt "$fake/fakein" ] || [ "$her
     gcc -O1 -I"$fake" -o "$fake/fakein" "$here/fakein.c" "$fake/fake-input.c" $(pkg-config --cflags --libs wayland-client)
 fi
 
-# the rice's widgets and the test ones, by link
-for p in "$repo"/plasmoids/* "$here"/plasmoids/*; do ln -s "$p" "$N/data/plasma/plasmoids/$(basename "$p")"; done
+# the rice's core widgets, optional module widgets, and test widgets, by link
+for p in "$repo"/plasmoids/* "$here"/plasmoids/*; do [ -d "$p" ] && ln -sfn "$p" "$N/data/plasma/plasmoids/$(basename "$p")"; done
+for m in "$repo"/modules/*/plasmoid; do
+    [ -f "$m/metadata.json" ] || continue
+    pid=$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["KPlugin"]["Id"])' "$m/metadata.json" 2>/dev/null || true)
+    [ -n "$pid" ] && ln -sfn "$m" "$N/data/plasma/plasmoids/$pid"
+done
+mod_qml=""
+for q in "$repo"/modules/*/qml; do [ -d "$q" ] && mod_qml="${mod_qml:+$mod_qml:}$q"; done
 [ -n "$applets" ] && cp "$applets" "$N/config/plasma-org.kde.plasma.desktop-appletsrc"
 
 cat > "$N/env.sh" <<EOF
 export N="$N" F="$fake/fakein" L="$N/out/plasmashell.log" REPO="$repo"
 export QT_FORCE_STDERR_LOGGING=1 QT_QPA_PLATFORM=wayland XDG_CURRENT_DESKTOP=KDE KDE_FULL_SESSION=true
 export KDE_SESSION_VERSION=6 QML_XHR_ALLOW_FILE_READ=1
-export QML_IMPORT_PATH="${ATOM_NESTED_QML:+$ATOM_NESTED_QML:}$repo/qml:\$HOME/.local/lib/qt6/qml"
+export QML_IMPORT_PATH="${ATOM_NESTED_QML:+$ATOM_NESTED_QML:}$repo/qml${mod_qml:+:$mod_qml}:\$HOME/.local/lib/qt6/qml"
 # by PID only: a name (pkill -x plasmashell) also matches the USER's processes outside the nested session
 start_plasma() { /usr/lib/kactivitymanagerd & KAMD_PID=\$!; sleep 1; plasmashell --no-respawn >> "\$L" 2>&1 & PLASMA_PID=\$!; sleep "\${1:-7}"; }
 stop_plasma() { kill \$PLASMA_PID \$KAMD_PID 2>/dev/null; sleep 1; }

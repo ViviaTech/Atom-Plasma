@@ -22,11 +22,11 @@ wallpaperplugin=org.kde.image
 
 [Containments][$c][Applets][$((a+1))]
 immutability=1
-plugin=com.zinoxx.launcher
+plugin=com.viviatech.launcher
 
 [Containments][$c][Applets][$((a+2))]
 immutability=1
-plugin=com.zinoxx.glimpse
+plugin=com.viviatech.glimpse
 
 [Containments][$c][Applets][$((a+3))]
 immutability=1
@@ -38,7 +38,7 @@ plugin=com.atom.test.islanda
 
 [Containments][$c][Applets][$((a+5))]
 immutability=1
-plugin=com.zinoxx.shell
+plugin=com.viviatech.shell
 
 [Containments][$c][General]
 AppletOrder=$((a+1));$((a+2));$((a+3));$((a+4));$((a+5))
@@ -67,7 +67,7 @@ source "\$ATOM_NESTED/env.sh"
 printf '%s\n' "${ATOM_STYLE:-simplified}" > "\$N/config/atom-test-style"
 start_plasma 8
 step() { mark "\$1"; echo "## \$1" >> "\$N/out/app.log"; }
-post() { qdbus6 org.kde.plasmashell /Atom org.zinoxx.Atom.Post pad "\$1" >/dev/null; }
+post() { qdbus6 org.kde.plasmashell /Atom org.viviatech.Atom.Post pad "\$1" >/dev/null; }
 kscreen() { python3 -c "import sys; sys.path.insert(0, '\$REPO'); from atom import kwinscript; print('kwin screen', '\$1', kwinscript.run('answer(workspace.activeScreen.name + \\" \\" + typeof workspace.cursorPosChanged.connect)', answer=True))" >> "\$N/out/app.log" 2>&1; }
 step "app A on the left";  \$F move 800 450 wait 200
 qml6 "$t/appA.qml" >> "\$N/out/app.log" 2>&1 & a=\$!

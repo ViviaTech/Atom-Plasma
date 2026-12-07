@@ -6,7 +6,9 @@ import json
 import os
 import subprocess
 
-from . import caps, claude, displays, gemini, install, kwin, migrate, modules, panel, util
+from pathlib import Path
+
+from . import caps, displays, install, kwin, migrate, modules, panel, settings_skin, util
 from .util import HOME, ROOT
 
 PLASMOIDS = HOME / ".local/share/plasma/plasmoids"
@@ -60,8 +62,20 @@ WIFI_FIX = ("printf '[connection]\\nwifi.powersave = 2\\n' | sudo tee /etc/Netwo
 def checks():
     """[(ok, what, fix)]"""
     out = []
-    for d in sorted(p for p in (ROOT / "plasmoids").iterdir() if p.is_dir()):
+    core_plasmoids = ROOT / "plasmoids"
+    for d in sorted(p for p in core_plasmoids.iterdir() if p.is_dir()):
         out.append((_linked(PLASMOIDS / d.name, d), f"plasmoid {d.name}", f"ln -sfn {d} {PLASMOIDS / d.name}"))
+    qml_user = HOME / ".local/lib/qt6/qml"
+    for m in modules.discover():
+        if m["plasmoid"] and m["plasmoid_path"]:
+            mp = Path(m["plasmoid_path"])
+            if not mp.is_relative_to(core_plasmoids):
+                out.append((_linked(PLASMOIDS / m["plasmoid"], mp), f"plasmoid {m['plasmoid']}",
+                            f"ln -sfn {mp} {PLASMOIDS / m['plasmoid']}"))
+        for q in m.get("qml_paths") or ():
+            qp = Path(q)
+            out.append((_linked(qml_user / qp.name, qp), f"QML module {qp.name}",
+                        f"ln -sfn {qp} {qml_user / qp.name}"))
     for d in sorted(p for p in (ROOT / "lnf").iterdir() if p.is_dir()):
         out.append((_linked(LNF / d.name, d), f"look-and-feel {d.name}", f"ln -sfn {d} {LNF / d.name}"))
     for src, link in kwin.packages():
@@ -74,13 +88,18 @@ def checks():
                     "rice.py setup (or: qdbus6 org.kde.KWin /Scripting org.kde.kwin.Scripting.start)"))
     cfg = util.settings()
     mod_units = modules.all_module_units()
-    for f in sorted((ROOT / "systemd").glob("*")):
-        if f.suffix not in (".service", ".timer"):
-            continue
+    inactive = modules.inactive_units() | {"atom-plasma-updater.service"}
+    unit_files = [f for f in sorted((ROOT / "systemd").glob("*")) if f.suffix in (".service", ".timer")]
+    seen_units = {f.name for f in unit_files}
+    for m in modules.discover():
+        for u in m["systemd_paths"]:
+            up = Path(u)
+            if up.name not in seen_units:
+                unit_files.append(up)
+                seen_units.add(up.name)
+    for f in unit_files:
         linked = _linked(UNITS / f.name, f)
-        wanted = f.name not in ("atom-plasma-rgb.service", "atom-plasma-update-check.service",
-                                "atom-plasma-update-tidy.service", "atom-plasma-updater.service",   # started by udev / their timers
-                                "atom-plasma-claude-usage.service")
+        wanted = f.name not in inactive
         if f.name in mod_units and not modules.is_enabled(mod_units[f.name], cfg):
             wanted = False
         active = True
@@ -104,6 +123,13 @@ def checks():
                 f"{ROOT / 'pkg/atom-native/build.sh'} (after a Qt or Frameworks upgrade: rebuild it)"))
     out.append((not install.native_stale(), "Atom.Native is built from the current sources",
                 f"{ROOT / 'pkg/atom-native/build.sh'} && systemctl --user restart plasma-plasmashell"))
+    if (ROOT / "bin/atom").exists():
+        out.append((_linked(install.ATOM_BIN, ROOT / "bin/atom"), "CLI entrypoint ~/.local/bin/atom", "rice.py install"))
+    if (ROOT / "pkg/atom-settings/CMakeLists.txt").exists():
+        out.append((not install.settings_stale(), "Atom Settings is built from the current sources",
+                    f"{ROOT / 'pkg/atom-settings/build.sh'}"))
+        union_css = settings_skin.default_union_dir() / "contents/css/style.css"
+        out.append((union_css.exists(), "Atom Settings Union style is generated", "rice.py restore"))
     try:
         bars = panel.panels()
         services = util.run("qdbus6", quiet=True).stdout
@@ -121,14 +147,7 @@ def checks():
                 + ("" if masked else " (plasma-krunner.service isn't masked)")
                 + ("" if owner == "plasmashell" else f" (org.kde.krunner is held by {owner or 'nobody'})"),
                 "systemctl --user mask --now plasma-krunner.service && systemctl --user restart plasma-plasmashell"))
-    if modules.is_enabled("claude", cfg):
-        todo = claude.missing(caps.feature("update_check", cfg))
-        out.append((not todo, "Claude Code tells Clawd what it's doing (hooks in ~/.claude/settings.json)"
-                    + (f": {'; '.join(todo)}" if todo else ""), "rice.py install, then restart Claude Code"))
-    if modules.is_enabled("gemini", cfg):
-        todo = gemini.missing()
-        out.append((not todo, "Antigravity tells Gemini when it's active (hooks in ~/.gemini/config/hooks.json)"
-                    + (f": {'; '.join(todo)}" if todo else ""), "rice.py install"))
+    out.extend(modules.doctor_checks(cfg))
     old = install.old_paths()
     out.append((not old, "nothing calls the scripts at their old place (they're in bin/)"
                 + "".join(f"\n       {f}:{n}: {line}" for f, n, line in old), "point those at ~/.config/plasma-rice/bin/..."))

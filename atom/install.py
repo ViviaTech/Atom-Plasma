@@ -5,25 +5,25 @@ something it didn't make (a file in the way is reported, not replaced).
   links      ~/.config/plasma-rice to the clone (when it's cloned elsewhere: units, widgets and shortcuts call
              that path), plasmoids/*, lnf/* and kwin/* into ~/.local/share (symlinks into the repo, so a git pull is
              the update), the user units in systemd/ into ~/.config/systemd/user
-  units      enabled by feature: the display watcher always; keyboard lights, Claude's usage check, the update
-             check when on
+  units      enabled by feature/module: the display watcher always; native and optional module units when on
   plasmashell  its drop-in (the widgets read and write the rice's files with XMLHttpRequest)
   shortcuts  command launchers (Meta+Alt+N / B / Shift+N: next, previous, random wallpaper; Meta+Shift+W the
              Theme page; Meta+Alt+T tiling)
              and the Dolphin "Rice" menu for images; keys are only bound where nothing is bound yet
-  Claude Code  Clawd's hooks and, when you have none, the status line that feeds the usage rings, in
-             ~/.claude/settings.json (atom/claude.py); commands calling the scripts' old place move to bin/
+  cli        ~/.local/bin/atom linked to bin/atom (with rice.py kept as a backwards-compatible entrypoint)
+  modules    optional & user drop-in module plasmoids, QML modules, systemd units and `install` hooks
   checks     the commands and Python modules the rice needs
 
 What needs root (login screen copier, the Razer udev rule, boot theming) is printed for the user to run.
 `rice.py doctor` checks the result.
 """
 import importlib.util
+import os
 from pathlib import Path
 import shutil
 import subprocess
 
-from . import caps, claude, gemini, kde, kwin, modules, util
+from . import caps, kde, kwin, modules, util
 from .util import HOME, ROOT
 
 APPS = HOME / ".local/share/applications"
@@ -66,9 +66,9 @@ Environment=QML_XHR_ALLOW_FILE_READ=1
 NATIVE = HOME / ".local/lib/qt6/qml/Atom/Native"     # pkg/atom-native/build.sh puts it there
 
 # the programs that lived at the repo's root before bin/ (2026-11-15): what may still call them there
-MOVED_TO_BIN = ("agenda.py", "apps.py", "ask.sh", "battery-saver.py", "boot.py", "clawd-hook.sh", "clawd-intent.py",
+MOVED_TO_BIN = ("agenda.py", "apps.py", "battery-saver.py", "boot.py",
                 "displayd.py", "kwin-run.py", "layout.py", "rgb.py", "run-argv.py", "servicemenu.sh", "tiling.sh",
-                "tokens.py", "update-check.py", "wallhaven.py", "wallpapers.sh", "weather.py")
+                "tokens.py", "wallhaven.py", "wallpapers.sh", "weather.py")
 # where a user's own setup may call them (the installer's own files it simply rewrites)
 CALLERS = [".zshrc", ".bashrc", ".profile", ".config/fish/config.fish", ".config/autostart/*.desktop",
            ".local/share/applications/*.desktop", ".local/share/kio/servicemenus/*.desktop", ".claude/settings.json"]
@@ -101,6 +101,10 @@ def native_stale():
 
 
 PAD_IM = HOME / ".local/bin/atom-pad-im"
+ATOM_BIN = HOME / ".local/bin/atom"
+SETTINGS_BIN = HOME / ".local/bin/atom-settings"
+SETTINGS_WRAPPER = HOME / ".local/bin/systemsettings"
+TV_FOCUS_BIN = HOME / ".local/bin/tv-focus"
 
 
 def pad_im_stale():
@@ -110,6 +114,21 @@ def pad_im_stale():
     if not PAD_IM.exists():
         return True
     return max(f.stat().st_mtime for f in (src / "atom-pad-im.c", src / "build.sh")) > PAD_IM.stat().st_mtime
+
+
+def settings_stale():
+    """Atom Settings is missing or older than its C++ sources."""
+    src = ROOT / "pkg/atom-settings"
+    if not (src / "CMakeLists.txt").exists():
+        return False
+    if not SETTINGS_BIN.exists():
+        return True
+    files = [src / "CMakeLists.txt", src / "build.sh"]
+    src_dir = src / "src"
+    if src_dir.is_dir():
+        files += [f for f in src_dir.iterdir() if f.is_file()]
+    newest = max(f.stat().st_mtime for f in files if f.is_file())
+    return newest > SETTINGS_BIN.stat().st_mtime
 
 
 class Plan:
@@ -150,11 +169,79 @@ class Plan:
         if not self.dry:
             util.run(*cmd)
 
+    def unlink_stale(self, directory, inside_root):
+        if not directory.is_dir():
+            return
+        roots = {inside_root.resolve()}
+        if CANONICAL != ROOT:
+            try:
+                rel = inside_root.relative_to(ROOT)
+                canon = CANONICAL / rel
+                roots.add(canon)
+                if canon.exists():
+                    roots.add(canon.resolve())
+            except ValueError:
+                pass
+        for entry in sorted(directory.iterdir()):
+            if not entry.is_symlink() or entry.exists():
+                continue
+            try:
+                raw_target = entry.readlink()
+            except OSError:
+                continue
+            if not raw_target.is_absolute():
+                raw_target = entry.parent / raw_target
+            norm = Path(os.path.normpath(str(raw_target)))
+            parent_resolved = None
+            try:
+                if norm.parent.exists():
+                    parent_resolved = norm.parent.resolve()
+            except OSError:
+                pass
+            if any(r == parent_resolved or r == norm or r in norm.parents for r in roots):
+                self.done.append(f"unlink stale {entry}")
+                if not self.dry:
+                    entry.unlink(missing_ok=True)
+
 
 def launcher(name, icon, command):
     return ("[Desktop Entry]\nType=Application\n"
             f"Name={name}\nExec={ROOT / command}\nIcon={icon}\nNoDisplay=true\n"
             "X-KDE-GlobalAccel-CommandShortcut=true\nX-AtomPlasma=true\n")
+
+
+def systemsettings_desktop():
+    """User-level desktop entry masking KDE's System Settings with Atom Settings (`~/.local/bin/systemsettings`)."""
+    return ("[Desktop Entry]\n"
+            "Type=Application\n"
+            "Name=Settings\n"
+            "GenericName=System Settings\n"
+            "Comment=Atom Settings — system and desktop configuration\n"
+            f"Exec={SETTINGS_WRAPPER}\n"
+            "Icon=preferences-system\n"
+            "Categories=Qt;KDE;Settings;\n"
+            "SingleMainWindow=true\n"
+            "StartupNotify=true\n"
+            "OnlyShowIn=KDE;\n"
+            "X-KDE-Shortcuts=Tools,Meta+I\n"
+            "Actions=kcm-users;kcm-screenlocker;kcm-powerdevilprofilesconfig;kcm-kscreen;\n"
+            "X-AtomPlasma=true\n\n"
+            "[Desktop Action kcm-users]\n"
+            "Name=Users\n"
+            "Icon=preferences-desktop-user\n"
+            f"Exec={SETTINGS_WRAPPER} kcm_users\n\n"
+            "[Desktop Action kcm-screenlocker]\n"
+            "Name=Screen Locking\n"
+            "Icon=preferences-desktop-user-password\n"
+            f"Exec={SETTINGS_WRAPPER} kcm_screenlocker\n\n"
+            "[Desktop Action kcm-powerdevilprofilesconfig]\n"
+            "Name=Power Management\n"
+            "Icon=preferences-system-power-management\n"
+            f"Exec={SETTINGS_WRAPPER} kcm_powerdevilprofilesconfig\n\n"
+            "[Desktop Action kcm-kscreen]\n"
+            "Name=Display Configuration\n"
+            "Icon=preferences-desktop-display-randr\n"
+            f"Exec={SETTINGS_WRAPPER} kcm_kscreen\n")
 
 
 def servicemenu():
@@ -169,46 +256,6 @@ def servicemenu():
             f"Exec={menu} add %F\n")
 
 
-def cfg_claude(p, cfg):
-    """Claude Code's settings: Clawd's hooks, the status line (atom/claude.py). True when they changed."""
-    if not modules.is_enabled("claude", cfg):
-        return False
-    path = claude.SETTINGS.resolve()           # (a dotfiles symlink stays one)
-    try:
-        new, what = claude.plan(path.read_text() if path.exists() else "", caps.feature("update_check", cfg))
-    except (OSError, ValueError):
-        p.blocked.append(f"{claude.SETTINGS} isn't a JSON object: Clawd's hooks weren't added")
-        return False
-    if not new:
-        return False
-    p.done += [f"Claude Code: {w}" for w in what]
-    if not p.dry:
-        mode = path.stat().st_mode & 0o777 if path.exists() else 0o644
-        util.write_if_changed(path, new)
-        path.chmod(mode)
-    return True
-
-
-def cfg_gemini(p, cfg):
-    """Antigravity / Gemini lifecycle hooks across ~/.gemini/config/ and T3 Code provider configs (atom/gemini.py)."""
-    if not modules.is_enabled("gemini", cfg):
-        return False
-    changed = False
-    for path in gemini.hook_files():
-        try:
-            new, what = gemini.plan(path.read_text() if path.exists() else "", enabled=True)
-        except (OSError, ValueError):
-            p.blocked.append(f"{path} isn't a JSON object: Gemini hooks weren't added")
-            continue
-        if not new:
-            continue
-        p.done += [f"Antigravity ({path}): {w}" for w in what]
-        if not p.dry:
-            util.write_if_changed(path, new)
-        changed = True
-    return changed
-
-
 def missing():
     cmds = [c for c in NEEDS_CMDS if not shutil.which(c)]
     mods = [m for m in NEEDS_PY if importlib.util.find_spec(m) is None]
@@ -221,16 +268,30 @@ def install(dry=False):
     # the units and the widgets call ~/.config/plasma-rice/...: a clone kept elsewhere is reached through it
     if ROOT != CANONICAL:
         p.link(CANONICAL, ROOT)
-    for d in sorted(x for x in (ROOT / "plasmoids").iterdir() if x.is_dir()):
+    core_plasmoids = ROOT / "plasmoids"
+    qml_user = HOME / ".local/lib/qt6/qml"
+    p.unlink_stale(HOME / ".local/share/plasma/plasmoids", core_plasmoids)
+    p.unlink_stale(HOME / ".local/share/plasma/plasmoids", ROOT / "modules")
+    p.unlink_stale(qml_user, ROOT / "modules")
+    p.unlink_stale(UNITS, ROOT / "systemd")
+    p.unlink_stale(UNITS, ROOT / "modules")
+    for d in sorted(x for x in core_plasmoids.iterdir() if x.is_dir()):
         p.link(HOME / ".local/share/plasma/plasmoids" / d.name, d)
-    # standalone / user drop-in modules (~/.config/atom-plasma/modules/<id>/)
+    # optional & user drop-in module plasmoids, QML modules and systemd units
     for m in modules.discover():
-        if m["plasmoid"] and m["plasmoid_path"] and not m["builtin"]:
-            p.link(HOME / ".local/share/plasma/plasmoids" / m["plasmoid"], Path(m["plasmoid_path"]))
+        if m["plasmoid"] and m["plasmoid_path"]:
+            mp = Path(m["plasmoid_path"])
+            if not mp.is_relative_to(core_plasmoids):
+                p.link(HOME / ".local/share/plasma/plasmoids" / m["plasmoid"], mp)
+        for q in m.get("qml_paths") or ():
+            qp = Path(q)
+            p.link(qml_user / qp.name, qp)
         for u in m["systemd_paths"]:
             up = Path(u)
             p.link(UNITS / up.name, up)
-    for d in sorted(x for x in (ROOT / "lnf").iterdir() if x.is_dir()):
+    core_lnf = ROOT / "lnf"
+    p.unlink_stale(HOME / ".local/share/plasma/look-and-feel", core_lnf)
+    for d in sorted(x for x in core_lnf.iterdir() if x.is_dir()):
         p.link(HOME / ".local/share/plasma/look-and-feel" / d.name, d)
     for src, link in kwin.packages():         # effects and scripts, each where KWin looks for it
         p.link(link, src)
@@ -242,11 +303,19 @@ def install(dry=False):
         p.run(str(ROOT / "pkg/atom-native/build.sh"))
     if caps.feature("gamepad", cfg) and pad_im_stale():     # (also sets it as KWin's input method, if none is)
         p.run(str(ROOT / "pkg/atom-pad-im/build.sh"))
+    if settings_stale():                # Atom Settings C++ host
+        p.run(str(ROOT / "pkg/atom-settings/build.sh"))
+    if (ROOT / "bin/atom").exists():
+        p.link(ATOM_BIN, ROOT / "bin/atom")
+    if (ROOT / "bin/systemsettings").exists():
+        p.link(SETTINGS_WRAPPER, ROOT / "bin/systemsettings")
+        p.write(APPS / "systemsettings.desktop", systemsettings_desktop(), ours_marker="X-AtomPlasma")
+    if (ROOT / "bin/tv-focus.py").exists():
+        p.link(TV_FOCUS_BIN, ROOT / "bin/tv-focus.py")
     for i, (name, icon, cmd, _) in LAUNCHERS.items():
         p.write(APPS / f"{i}.desktop", launcher(name, icon, cmd), ours_marker="X-AtomPlasma")
     p.write(SERVICEMENUS / "rice.desktop", servicemenu(), ours_marker="X-AtomPlasma")
-    hooks_changed = cfg_claude(p, cfg)
-    cfg_gemini(p, cfg)
+    hook_notes, hook_rewritten = modules.run_install_hooks(p, cfg)
 
     # keys, only where none is bound (kglobalaccel reads them at the next login)
     have = kde.kde_read(HOME / ".config/kglobalshortcutsrc")
@@ -258,15 +327,9 @@ def install(dry=False):
     want = ["atom-plasma-displayd.service"]
     if (ROOT / ".git").exists():
         want.append("atom-plasma-updater.timer")              # Atom Manager's daily look for releases
-    if caps.feature("keyboard_lights", cfg):
-        want.append("atom-plasma-rgb-watch.service")
-    if caps.feature("gamepad", cfg):
-        want.append("atom-plasma-pad.service")
     for u in modules.module_units(cfg):
         if u not in want:
             want.append(u)
-    if caps.feature("update_check", cfg):
-        want += ["atom-plasma-update-check.timer", "atom-plasma-update-tidy.timer"]
     # KRunner is replaced by the launcher's search (Atom.Native's KRunner holds its place on the bus, so its
     # shortcut and typing on the desktop open the finder): its own daemon must never start
     r = util.run("systemctl", "--user", "is-enabled", "plasma-krunner.service", quiet=True)
@@ -282,13 +345,18 @@ def install(dry=False):
     if not dry and (SERVICEMENUS / "rice.desktop").exists():
         (SERVICEMENUS / "rice.desktop").chmod(0o755)        # Dolphin only runs executable service menus
         (ROOT / "bin/servicemenu.sh").chmod(0o755)
+    if not dry and (ROOT / "bin/atom").exists():
+        (ROOT / "bin/atom").chmod(0o755)
+    if not dry and (ROOT / "bin/systemsettings").exists():
+        (ROOT / "bin/systemsettings").chmod(0o755)
+    if not dry and (ROOT / "bin/tv-focus.py").exists():
+        (ROOT / "bin/tv-focus.py").chmod(0o755)
 
     cmds, mods = missing()
     out = [("would " if dry else "") + x for x in p.done] or ["everything was in place"]
     out += [f"skipped: {b}" for b in p.blocked]
-    if hooks_changed:
-        out.append("Claude Code reads its hooks when a session starts: restart open sessions (or review them in /hooks)")
-    rewritten = {APPS / f"{i}.desktop" for i in LAUNCHERS} | {SERVICEMENUS / "rice.desktop", claude.SETTINGS}
+    out += hook_notes
+    rewritten = {APPS / f"{i}.desktop" for i in LAUNCHERS} | {APPS / "systemsettings.desktop", SERVICEMENUS / "rice.desktop"} | hook_rewritten
     for f, n, line in old_paths():
         if not (dry and f in rewritten):     # (a dry run hasn't rewritten its own files yet)
             out.append(f"still calls a script's old place (it's in bin/ now): {f}:{n}: {line}")

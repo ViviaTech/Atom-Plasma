@@ -22,7 +22,7 @@ QtObject {
     signal flip()                           // View: the keyboard to the top of the screen, or back down
 
     function call(member, args) {
-        const r = DBus.SessionBus.asyncCall({ service: "org.zinoxx.AtomPad", path: "/Pad", iface: "org.zinoxx.AtomPad",
+        const r = DBus.SessionBus.asyncCall({ service: "org.viviatech.AtomPad", path: "/Pad", iface: "org.viviatech.AtomPad",
                                               member: member, arguments: args })
         r.finished.connect(() => r.destroy())
     }

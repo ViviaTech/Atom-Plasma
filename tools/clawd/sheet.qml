@@ -1,7 +1,8 @@
 import QtQuick
 import QtQuick.Window
 import "../../qml/Rice"
-import "../../qml/Rice/ClawdActs.js" as Acts
+import "../../modules/claude/qml/AtomClaude"
+import "../../modules/claude/qml/AtomClaude/ClawdActs.js" as Acts
 
 // A contact sheet of Clawd: every frame of an act side by side, every hobby at each stage of its
 // project, or every situation, saved as a PNG. For looking at the art while changing it.

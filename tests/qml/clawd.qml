@@ -1,8 +1,9 @@
 import QtQuick
 import QtQuick.Window
 import "../../qml/Rice"
-import "../../qml/Rice/ClawdArt.js" as Art
-import "../../qml/Rice/ClawdActs.js" as Acts
+import "../../modules/claude/qml/AtomClaude"
+import "../../modules/claude/qml/AtomClaude/ClawdArt.js" as Art
+import "../../modules/claude/qml/AtomClaude/ClawdActs.js" as Acts
 
 // Clawd, run offscreen (tests/test_clawd.py reads the "clawd ok ..." / "clawd FAIL ..." lines):
 // every act and every hobby has frames and a picture, the hobbies' projects move on the way the

@@ -9,9 +9,10 @@ waking sends several), so it waits until things have been quiet for SETTLE secon
 reconciles at once (a change during one queues one more). It also runs once at the start of the session,
 after plasmashell is up (the screens may differ from the last session's).
 
-It also keeps the battery saver honest (bin/battery-saver.py sync): it watches UPower's OnBattery, so the saver
-ends the moment the charger comes back, and runs a sync after each reconcile (a refresh-rate restore that waited
-for the laptop screen, lid closed, happens once it is on again) and at the session start.
+It also keeps the battery saver and TV focus mode honest (bin/battery-saver.py sync, bin/tv-focus.py sync):
+it watches UPower's OnBattery, so the saver ends the moment the charger comes back, and runs both syncs after
+each reconcile (a refresh-rate restore that waited for the laptop screen, lid closed, or recovering desk
+displays if the TV disconnects during TV focus mode) and at the session start.
 
 Unit: systemd/atom-plasma-displayd.service. Log: journalctl --user -u atom-plasma-displayd.
 """
@@ -53,6 +54,7 @@ class Watcher:
     def done(self, pid, status):
         print("reconciled" if status == 0 else f"reconcile failed ({status})", flush=True)
         self.saver("after reconcile")
+        self.tv_focus("after reconcile")
         if self.again:
             self.again = False
             self.poke("changes during the last run")
@@ -79,11 +81,17 @@ class Watcher:
             self.poke("udev " + line.split()[-2] if len(line.split()) > 1 else "udev")
         return True
 
-    # ------------------------------------------------------------ the battery saver
+    # ------------------------------------------------------------ the battery saver & TV focus
     def saver(self, why):
         """battery-saver.py sync, in the background (it takes its own lock; a no-op unless there is work)."""
         print("battery saver sync:", why, flush=True)
         p = subprocess.Popen([sys.executable, str(ROOT / "bin/battery-saver.py"), "sync"])
+        GLib.child_watch_add(GLib.PRIORITY_DEFAULT, p.pid, lambda pid, status: None)     # (reaped, no zombie)
+
+    def tv_focus(self, why):
+        """tv-focus.py sync, in the background (recovers desk displays if the TV disconnects while active)."""
+        print("tv focus sync:", why, flush=True)
+        p = subprocess.Popen([sys.executable, str(ROOT / "bin/tv-focus.py"), "sync"])
         GLib.child_watch_add(GLib.PRIORITY_DEFAULT, p.pid, lambda pid, status: None)     # (reaped, no zombie)
 
     def watch_power(self):

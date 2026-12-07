@@ -1,0 +1,7 @@
+#!/bin/sh
+# Canonical `atom` CLI entrypoint for Atom (Atom Plasma) by ViVia Technologies.
+# Dispatches directly to `rice.py` so `atom <cmd>` and `rice.py <cmd>` remain 100% identical.
+set -eu
+SELF=$(readlink -f "$0")
+ROOT=$(dirname "$(dirname "$SELF")")
+exec python3 "$ROOT/rice.py" "$@"

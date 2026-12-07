@@ -1,74 +1,95 @@
-# How Atom Plasma is built
+# How Atom (Atom Plasma) Is Built
 
-Atom Plasma themes a KDE Plasma 6 desktop from its wallpapers and replaces much of Plasma's own shell (bar,
-launcher, tray, clock, notifications, panels) with its own. It has two halves that never call each other
-directly:
+Built by [ViVia Technologies](https://viviatechnologies.com/atomplasma/) ([GitHub](https://github.com/ViviaTech/Atom-Plasma)).
 
-- **The theme engine** (Python): reads the wallpapers, works out palettes and sizes, and writes files and
-  settings that Plasma, KWin, apps and the shell read.
-- **The shell** (QML, inside `plasmashell`, plus a little C++ and two KWin scripts): draws the bar, the
-  launcher, the panels and the desk widgets, and recolours itself whenever the engine's files change.
+**Atom** is a KDE-backed **Desktop Shell and Modular Desktop Platform**. Rather than forking KDE or patching Plasma applications, Atom layers first-party QML, Python, C++20, C, and GLSL surfaces strictly over public, stable APIs (KWin on Wayland, Qt 6, KDE Frameworks 6, Wayland protocols, D-Bus, and standard config files).
 
-They meet in files (JSON under `~/.local/state/rice` and `~/.cache/rice`, watched with inotify) and in a few
-commands the shell runs (`rice.py ...`).
+It splits cleanly into three halves that communicate through watched JSON state, D-Bus, and CLI commands:
 
-## The repository
+- **The theme & platform engine** (`atom/`, Python): analyses wallpapers in OKLab, reconciles EDID display topologies, generates design tokens & Plasma/Union styles, manages tiered modules, and handles channel updates & rollbacks.
+- **The desktop shell** (`qml/Rice/`, `qml/Atom/`, `plasmoids/`, `pkg/atom-native/`, `kwin/`): renders the islands bar, morphing sheets & optical GPU glass shaders, launchers, finder, tray, notifications, Control Center, desk layer, and controller OSK — reacting live via inotify (`WatchedJson`).
+- **Atom Settings** (`pkg/atom-settings/`, `qml/AtomSettings/`): standalone C++20/Qt6/KF6 System Settings host that discovers KDE QML KCMs at runtime via `KQuickConfigModuleLoader`, skins them with `UrlInterceptor` + generated Union CSS, and hosts Atom's own native module & Display pages.
+
+---
+
+## Three-Tier Architecture
+
+1. **Tier 1 — Atom Core (Always-On Shell & Platform):**
+   Pure design system (`qml/Rice/`), desktop shell (`qml/Atom/`, `pkg/atom-native/`, core `plasmoids/`, `kwin/`, `lnf/`), adaptive theme & EDID reconciler (`atom/`, `bin/displayd.py`), System Settings host (`pkg/atom-settings/`, `qml/AtomSettings/`), and lifecycle/updater runtime (`atom/modules.py`, `atom/updater.py`, `atom/install.py`, `atom/doctor.py`).
+2. **Tier 2 — Native Modules (`tier: "native"`):**
+   First-party core desktop capabilities woven cleanly into Core and registered uniformly in `atom/modules.py` (`auto | on | off`, capability probes, systemd units, Atom Settings integration): `tiling`, `islands`, `keyboard_lights`, `battery_saver`, `boot_theme`, `login_theme`, `gamepad`, `tv_focus`, and the device-agnostic `room` lighting connector (user-local drivers in `~/.config/atom-plasma/room.json`; zero hardware drivers in-repo).
+3. **Tier 3 — Optional & User Drop-In Modules (`tier: "optional"` / `"user"`):**
+   Self-contained integrations under `modules/<id>/` (`claude`, `gemini`, `voice`, `update-check`) and `~/.config/atom-plasma/modules/<id>/`. Each owns its own `module.json`, `setup.py`, and optional `plasmoid/`, `qml/<Uri>/`, `bin/`, and `systemd/`. Core never hardcodes, imports, or branches on optional module IDs (enforced by unit tests in `tests/test_modules.py`).
+
+---
+
+## Repository Layout
 
 | Path | What it is |
-|---|---|
-| `rice.py` | The command line: wallpapers, the bar's and the launcher's styles, install, doctor, displays, presets. Run `./rice.py` for the list. |
-| `atom/` | The engine as a Python package: palettes (`palette.py`, `theme.py`), screens and sizes (`displays.py`, `screens.py`, `reconcile.py`), the bar's islands (`panel.py`), install and doctor, KWin and plasmashell scripting (`kwin.py`, `kwinscript.py`, `js/`). |
-| `qml/Rice/` | The design system, a QML module (`import Rice`): `Tokens` (sizes, motion, radii), `RicePalette` (a screen's palette), shared controls, `WatchedJson`, Clawd, and the JavaScript helpers `C` (colour), `M` (motion) and `Session`. |
-| `qml/Atom/` | The shell, a QML module (`import Atom`): `Shell` (the switchboard: which panel is open where), `Windows` (the task model), `Notify`, `Prefs` (settings), the sheet that panels grow on, the power page, backdrops, toasts, `Pad` + `Keyboard` (the game controller's on-screen keyboard, on the sheet). Panels live in `qml/Atom/panels/`. |
-| `pkg/atom-native/` | `Atom.Native`, the C++ part of the shell: KWin blur regions, input masks, the in-process message bus (`Bus`, also on D-Bus), the tray host, the game controller, the shared file watcher (`FileWatch`), `WindowRest`. Built per user with `build.sh`. |
-| `plasmoids/` | The Plasma widgets. They're thin: each draws its island and asks `Atom.Shell` for its panel. The launcher (`com.zinoxx.launcher`) is the biggest; its full-screen surface is `Stage.qml` and the components next to it. |
-| `kwin/` | `rice_islands`, a KWin script (which screen shows the bar's islands), and `rice_window` and `rice_popups`, KWin effects in JavaScript (window and popup motion). |
-| `lnf/` | The look-and-feel package: the splash and logout screens. They run outside plasmashell, so they import `Rice` by path. |
-| `plasma-style/`, `templates/`, `tokens.py` | The Plasma Style generator, the shell and prompt templates, and the design tokens (defined in `atom/tokens.py`; `tokens.py` and every `rice.py` run write `qml/Rice/Tokens.qml`). |
-| `systemd/` | User units: the display watcher, keyboard lighting, the update check. |
-| `pkg/` | Packages built from source: `atom-native`, a fork of the rounded-corners effect, a BlueZ fix. |
-| `tests/` | `python3 -m unittest discover -s tests`: the engine (golden outputs), QML run offscreen, and a qmllint pass. |
-| `tools/` | Development tools: nested KWin sessions for testing the shell (`tools/nested/`), a uinput pointer (`pointer.py`), screenshot sheets. |
-| `bin/` | Programs that units, hooks, widgets and shortcuts run by path: `displayd.py` (display watcher), `rgb.py` (keyboard lighting), `pad.py` (a game controller drives the desktop: evdev in, uinput out), `weather.py`, `agenda.py`, `update-check.py`, `wallhaven.py`, `battery-saver.py`, Claude Code's side (`clawd-hook.sh`, `clawd-intent.py`, `ask.sh`, `claude-statusline.sh`; `rice.py install` sets them in `~/.claude/settings.json`; `claude-usage.py`, the usage limits from Anthropic every 5 minutes), and small wrappers. They find the `atom` package one folder up. |
+| --- | --- |
+| `bin/atom`, `rice.py` | Canonical `atom` CLI entrypoint (linked to `~/.local/bin/atom`) and backwards-compatible `rice.py` implementation. |
+| `atom/` | Python engine: tiered module registry (`modules.py`), capability probes (`caps.py`), OKLab palettes & tokens (`palette.py`, `theme.py`, `tokens.py`), EDID displays & reconciler (`displays.py`, `screens.py`, `reconcile.py`), bar islands (`panel.py`), Union settings skin (`settings_skin.py`), updater/install/doctor/migrate, KWin scripting (`kwin.py`, `kwinscript.py`, `js/`). |
+| `modules/` | Built-in Optional Modules (`claude/`, `gemini/`, `voice/`, `update-check/`), each self-contained with its own `module.json`, `setup.py`, and optional `plasmoid/`, `qml/`, `bin/`, `systemd/`. See [modules/README.md](../modules/README.md). |
+| `qml/Rice/` | Pure Design System & generic runtime primitives (`import Rice`): generated `Tokens`, per-screen `RicePalette`, `WatchedJson`, `PortalHost`, `RiceShell`, `BarFit`, `PopupIn`, `PopupHeader`, and JS helpers (`C`, `M`, `Session`, `WatchSupport`). Contains zero module-specific widgets. |
+| `qml/Atom/` | Desktop Shell (`import Atom`): `Shell` switchboard (dynamic panel/portal registry), `Windows`, `Notify`, `Prefs`, `RoomLight` generic connector, `SheetWindow` + optical GLSL shaders (`Backdrop`, `LiquidBar`, `Glass`), panels (`qml/Atom/panels/`), `Power`, `Toasts`, `Pad` + `Keyboard`. |
+| `qml/AtomSettings/` | Standalone Atom Settings UI, custom `DisplayPage`, native module pages (`AtomFeaturesPage`, `AtomBatteryPage`, `AtomPadPage`), and Union/Kirigami skin overrides. |
+| `pkg/` | Native builds: `atom-native` (`Atom.Native` QML C++ plugin: `BlurBehind`, `InputMask`, `Bus`, `FileWatch`, `Tray`, `KRunner`, `Gamepad`, `WindowRest`), `atom-settings` (C++20/Qt6/KF6 settings host), `atom-pad-im` (Wayland text input method), plus optional PKGBUILDs. |
+| `plasmoids/` | Core Plasma 6 bar & desk widgets (`com.viviatech.{launcher,glimpse,desk,clock,status,sysstats,session,tiling,shell}`). |
+| `kwin/` | `rice_islands` KWin script (tracks pointer/fullscreen to show islands on one screen at a time) plus `rice_window` and `rice_popups` motion effects. |
+| `lnf/` | Look-and-feel package (`com.viviatech.rice`): splash and logout screens. |
+| `plasma-style/`, `templates/` | Plasma Style SVG/color generator and app/terminal/editor templates. |
+| `systemd/` | Core & native module user units (`atom-plasma-displayd`, `atom-plasma-updater`, `atom-plasma-rgb*`, `atom-plasma-pad`). |
+| `bin/` | Core helper commands run by units, widgets, and shortcuts (`atom`, `displayd.py`, `rgb.py`, `pad.py`, `tv-focus.py`, `weather.py`, `agenda.py`, `wallhaven.py`, `battery-saver.py`, `systemsettings`). |
+| `tests/` | `python3 -m unittest discover -s tests`: engine golden tests, 20+ display topologies, module boundary guards, shader & offscreen QML suites, and Qt 6 `qmllint` over Core + `modules/`. |
+| `tools/` | Isolated nested KWin + plasmashell test harness (`tools/nested/`), uinput test pointer, and screenshot sheets. |
 
-## How a change of wallpaper reaches the screen
+---
 
-1. `rice.py next` (or the Theme page) picks an image. `atom/theme.py` analyses it (OKLab), builds a palette
-   and applies it everywhere it goes: the KDE colour scheme, the Plasma Style, terminals, VS Code, Zen, the
-   keyboard lights. Each screen also gets its own palette file,
-   `~/.local/state/rice/palette-<connector>.json`.
-2. Every widget has a `RicePalette { output: Screen.name }`. Its `WatchedJson` sees the file change and
-   reads it again (an `XMLHttpRequest`: no process), and every colour bound to it follows.
+## How a Change of Wallpaper Reaches the Screen
 
-User settings live in `~/.config/atom-plasma/settings.json` over the repository's `settings.default.json`.
-`Atom.Prefs` watches that file, so a setting changed by `rice.py` shows at once.
+1. `atom next` (or the Theme page) picks an image. `atom/theme.py` analyses it in OKLab, builds a palette, and applies it across the KDE colour scheme, Plasma Style, Atom Settings Union CSS, terminals, VS Code, Zen, and keyboard RGB. Each screen gets its own `~/.local/state/rice/palette-<connector>.json` (plus `_desk.overlays` populated dynamically from enabled modules).
+2. Every widget owns a `RicePalette { output: Screen.name }`. Its `WatchedJson` receives the inotify event through `Atom.Native`'s shared `FileWatch`, reads the file via `XMLHttpRequest` (zero subprocesses), and updates every colour binding instantaneously.
 
-## Inside plasmashell
+User settings live in `~/.config/atom-plasma/settings.json` over `settings.default.json`. `Atom.Prefs` watches that file live across every widget (`Prefs.moduleEnabled`, `Prefs.moduleMode`, `Prefs.moduleOpt`, `backdropStyle`, `barStyle`, `launcherStyle`, `launcherSize`).
 
-- **One switchboard.** `Atom.Shell` holds which panel is open (`kind`), on which screen, and the island it
-  grew from. Bar widgets call `Shell.toggle(...)`; each screen's sheet window (`SheetWindow`) draws the panel.
-  The launcher and the power page are full-screen surfaces of their own.
-- **One set of islands.** Every screen has a bar, but KWin's `rice_islands` script shows the islands on one
-  screen at a time and posts `{screen, covered, pointer}` to plasmashell over D-Bus (`Atom.Native` `Bus`,
-  object `/Atom`, method `Post`). `Shell.bar` and `Shell.barShown(screen)` carry it to the widgets; widgets
-  on a hidden bar stop their timers and reads.
-- **The launcher** (`plasmoids/com.zinoxx.launcher`): `main.qml` is the island; `Stage.qml` is the
-  full-screen home (focus, navigation, open and close), with `StageRoom` (the backdrop that follows the
-  focus), `StageTopBar`, `StageSearch` and `LaunchFlight` beside it, the rows and tiles in `HomeRow` and
-  `HomeTile`, and the data in `HomeModel` and `ThemeModel`. Each style (`ui/styles/NAME/`) has its own look;
-  the Theme page (`ui/theme/ThemeStudio.qml` and its parts) is shared by every style: the stage gives it the
-  keys, the wheel and the pad's Y, and wears the wallpaper and palette it previews.
+---
 
-## Rules the code follows
+## Inside `plasmashell`
 
-- **Nothing polls when it can watch.** Files are watched (`WatchedJson`, backed by one native inotify watcher
-  for the whole process), D-Bus and KWin report changes, timers run only while something is shown.
-- **No process per read.** Files are read with `XMLHttpRequest` (plasmashell runs with
-  `QML_XHR_ALLOW_FILE_READ=1`); commands go through `RiceShell` only for actions.
-- **Hidden things rest.** Bars whose islands are elsewhere stop their work; the launcher and the power page
-  give their video memory back while a fullscreen window is up or after ten minutes closed (`WindowRest`).
-- **Writes are atomic.** The engine writes to a temporary file and renames it (`util.write_if_changed`).
-- **Never bind to `Bus.state`.** It has one change signal for every key; keep your own value and update it
-  from `Bus.message`, as `Shell.bar` does.
-- **Components take what they need as `required` properties**, and the qmllint test catches one that's
-  missing (plasmashell only logs it, and the component silently doesn't show).
+- **One switchboard (`Atom.Shell`).** Holds which panel is open (`kind`), on which screen, and the island rectangle it grew from. Bar widgets call `Shell.toggle(...)`; each screen's `SheetWindow` renders the active panel or registered `PortalHost` popup.
+- **One set of islands.** Every screen has a bar, while KWin's `rice_islands` script shows islands on one screen at a time and broadcasts `{screen, covered, pointer}` over D-Bus (`org.viviatech.Atom`, `/Atom`, `Post`). Widgets on hidden bars (`Shell.barShown(screen) === false`) stop their timers and file reads.
+- **Desk overlays (`com.viviatech.desk`).** `ClockWindow.qml` exposes a generic `setNotice(id, ...)` / `clearNotice(id)` API and loads enabled modules declaring `ui.desk_clock_qml` dynamically via `Loader`, keeping the Core desk plasmoid decoupled from optional modules.
+- **The launcher (`com.viviatech.launcher`).** Supports pluggable styles (`ui/styles/<name>/Stage.qml`, including `atom` and `simplified`) sharing `HomeModel`, `ThemeModel`, `ThemeStudio` (Wallpapers, Colours, Saved looks, Launcher, Desktop, Lighting, Misc Modules), and `Atom Manager`.
+
+---
+
+## Bar Host Architecture Evaluation (`plasmashell` + Panel Colorizer vs. Direct Layer-Shell Bar)
+
+Currently, Atom hosts its bar inside `plasmashell` using Plasma panel containments + **Panel Colorizer** (`luisbocanegra.panel.colorizer`) for per-island geometry, docked/free preset switching, and KWin panel strut management, while Atom owns all widgets, popups (`SheetWindow`), GPU shaders (`LiquidBar`), tray (`Atom.Native Tray`), notifications, and launcher.
+
+### Trade-offs
+- **Strengths of `plasmashell` + Panel Colorizer (current adapter):**
+  - Free integration with Plasma's multi-monitor containment lifecycle, desktop wallpaper engine (`org.kde.image`), `kglobalaccel` applet shortcuts, and Panel Colorizer's maximized-window dodge/docking state machine.
+  - Zero extra resident compositor-client process alongside `plasmashell` (widgets share one Qt Quick engine, one `Atom.Shell` singleton, one `FileWatch`, and one `WindowRest` pool).
+  - Third-party Plasma applets remain drop-in compatible if a user ever adds one.
+- **Pain points of `plasmashell` + Panel Colorizer:**
+  - External dependency on a third-party plasmoid (`luisbocanegra.panel.colorizer`) whose preset JSON schema and D-Bus object paths (`*.c<panel>.w<widget>`) are an external contract Atom has to reconcile (`atom/panel.py`).
+  - Fighting `plasmashell` panel containment quirks: fractional-pixel hairline gaps, Plasma's implicit `fullRepresentation` activation bounce, KWin panel-strut vs. hidden-bar opacity workarounds, and Panel Colorizer D-Bus preset switching latency (~150–260 ms).
+  - Requires `plasma-org.kde.plasma.desktop-appletsrc` scripting/rebuilds whenever bar widget ordering changes (`panel/build.py`).
+
+### Architectural Verdict & Incremental Path
+- **Keep `plasmashell` + Panel Colorizer as the default host today**, because the desk wallpaper layer, `Atom.Shell` in-process sharing, and multi-monitor containment stability are already battle-tested across 20+ monitor topologies and nested KWin suites.
+- **Treat Panel Colorizer strictly as an adapter behind `atom/panel.py`:** keep island layout logic, dynamic `bar_slot` ordering, and docked/free state inside `atom/panel.py` and `kwin/rice_islands` rather than leaking Colorizer internals into widgets.
+- **Long-term evolution:** Because Atom already owns `Atom.Native` (`LayerShellQt` surfaces via `SheetWindow`, `Tray`, `Bus`, `BlurBehind`, `InputMask`, `KRunner`) and `qml/Atom/LiquidBar.qml`, transitioning to a dedicated **first-party Wayland layer-shell bar** (`atom-bar` or an embedded `LayerShellQt` surface inside a slim Qt6 shell host) is completely feasible once desired: it would eliminate the Panel Colorizer dependency, give pixel-exact 120/144 Hz docked↔island spring morphing directly in QML/GLSL, and make dynamic `bar_slot` module hot-plugging instantaneous without `appletsrc` edits. Do not rush that migration until the modular platform and `atom-settings` stabilize first.
+
+---
+
+## Rules the Code Follows
+
+- **Nothing polls when it can watch.** Files use `WatchedJson` (backed by `Atom.Native`'s single-inotify `FileWatch`), D-Bus and KWin push state changes, and timers run only while visible.
+- **No process per read.** Local files are read with `XMLHttpRequest` (`QML_XHR_ALLOW_FILE_READ=1`); `RiceShell` runs commands only for user actions.
+- **Hidden things rest.** Bars whose islands are elsewhere do zero work; full-screen surfaces release GPU resources via `WindowRest` when hidden or under fullscreen apps.
+- **Writes are atomic.** The Python engine writes via `util.write_if_changed` / `util.save_json` (temp file + rename) and holds `util.hold_lock()` around read-modify-write settings updates.
+- **Never bind to `Bus.state`.** Listen to `Bus.message` and cache locally.
+- **Zero Core ↔ Optional coupling.** Optional modules live strictly under `modules/<id>/`; hardware-specific Room light drivers stay outside the repository in user-local services configured via `~/.config/atom-plasma/room.json`.
+- **Components declare inputs as `required property`** (except dynamically `Loader.source`-instantiated overlays) and pass `python3 -m unittest tests/test_qmllint.py` cleanly.

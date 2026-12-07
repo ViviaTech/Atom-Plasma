@@ -1,0 +1,19 @@
+{
+    "KPackageStructure": "Plasma/Applet",
+    "KPlugin": {
+        "Authors": [
+            {
+                "Name": "ViVia Technologies"
+            }
+        ],
+        "Category": "Date and Time",
+        "Description": "The desktop's information layer: clock, status line, weather, music and Clawd, placed in each wallpaper's quiet zone",
+        "Icon": "preferences-desktop-wallpaper",
+        "Id": "com.viviatech.desk",
+        "License": "GPL-3.0-or-later",
+        "Name": "Atom Plasma Desk",
+        "Version": "1.0",
+        "Website": "https://viviatechnologies.com/atomplasma/"
+    },
+    "X-Plasma-API-Minimum-Version": "6.0"
+}

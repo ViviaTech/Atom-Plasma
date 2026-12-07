@@ -28,9 +28,11 @@ class Clawd(unittest.TestCase):
             os.makedirs(os.path.join(cache, "clawd"))   # (the hooks' folder: the views watch it for clicks)
             os.makedirs(os.path.join(home, ".config"))
             os.mkdir(runtime, 0o700)
-            os.symlink(Path(__file__).resolve().parent.parent, os.path.join(home, ".config", "plasma-rice"))
+            root = Path(__file__).resolve().parent.parent
+            os.symlink(root, os.path.join(home, ".config", "plasma-rice"))
             env = dict(os.environ, QT_QPA_PLATFORM="offscreen", QT_QUICK_BACKEND="rhi", QSG_RHI_BACKEND="opengl",
                        QT_FORCE_STDERR_LOGGING="1", QML_XHR_ALLOW_FILE_READ="1", QML_XHR_ALLOW_FILE_WRITE="1",
+                       QML_IMPORT_PATH=f"{root / 'qml'}:{root / 'modules/claude/qml'}:{Path.home() / '.local/lib/qt6/qml'}",
                        HOME=home, XDG_CACHE_HOME=cache, XDG_RUNTIME_DIR=runtime)
             out = subprocess.run(["qml6", str(QML)], env=env, capture_output=True, text=True, timeout=120)
         lines = [line[len("qml: clawd "):] for line in out.stderr.splitlines() if line.startswith("qml: clawd ")]

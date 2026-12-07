@@ -1,0 +1,33 @@
+{
+  "id": "update_check",
+  "tier": "optional",
+  "name": "Update Check",
+  "subtitle": "Daily Arch/CachyOS + CVE update advisor",
+  "icon": "update",
+  "accent": "#7aa2f7",
+  "order": 50,
+  "desk": true,
+  "desk_flag": "update_check",
+  "ui": {
+    "desk_clock_qml": "qml/AtomUpdateCheck/DeskNotice.qml"
+  },
+  "capabilities": [
+    "arch",
+    "claude"
+  ],
+  "systemd": [
+    "atom-plasma-update-check.timer",
+    "atom-plasma-update-tidy.timer"
+  ],
+  "systemd_inactive": [
+    "atom-plasma-update-check.service",
+    "atom-plasma-update-tidy.service"
+  ],
+  "setup": "setup.py",
+  "lifecycle": [
+    "enable",
+    "disable",
+    "install",
+    "doctor"
+  ]
+}

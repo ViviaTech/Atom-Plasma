@@ -30,7 +30,7 @@ class Manager(unittest.TestCase):
         people = manager.contributors()
         for c in people:
             self.assertNotIn("@", c["name"])
-        self.assertTrue(any(c["role"] == "Author" for c in people))
+        self.assertTrue(any(c["role"] == "Contributor" for c in people))
 
 
 if __name__ == "__main__":

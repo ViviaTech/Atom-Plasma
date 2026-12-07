@@ -45,11 +45,30 @@ Item {
         const v = value.launcher ? Number(value.launcher.size) : 1
         return v > 0 ? Math.max(0.6, Math.min(2, v)) : 1
     }
-    // Misc Modules (settings.json `modules.<id>.{enabled, config}`): live-watched across every plasmoid
+    // Unified Modules (settings.json `modules.<id>.{mode, enabled, config}` + legacy `features.<id>`):
+    // live-watched across every plasmoid
     readonly property var modules: value.modules || ({})
-    function moduleEnabled(id, fallback) {
+    readonly property var features: value.features || ({})
+    function moduleMode(id) {
         const m = modules[id]
-        if (m && typeof m.enabled === "boolean") return m.enabled
+        if (m) {
+            const mm = String(m.mode || "").toLowerCase()
+            if (mm === "on" || mm === "off" || mm === "auto") return mm
+            if (typeof m.enabled === "boolean") return m.enabled ? "on" : "off"
+        }
+        const f = features[id]
+        if (f !== undefined && f !== null) {
+            const fs = String(f).toLowerCase()
+            if (fs === "on" || fs === "true" || fs === "1") return "on"
+            if (fs === "off" || fs === "false" || fs === "0") return "off"
+            if (fs === "auto") return "auto"
+        }
+        return "auto"
+    }
+    function moduleEnabled(id, fallback) {
+        const mm = moduleMode(id)
+        if (mm === "on") return true
+        if (mm === "off") return false
         return fallback === undefined ? true : !!fallback
     }
     function moduleOpt(id, key, fallback) {

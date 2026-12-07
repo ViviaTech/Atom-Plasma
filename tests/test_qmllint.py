@@ -1,6 +1,7 @@
 """qmllint over the shell's QML, for the mistakes that break a component at load time (a missing required
 property, a syntax error, a duplicate binding...): plasmashell only logs those, and a widget or the whole
 launcher silently doesn't show. Fast (a few seconds); style warnings (unqualified access...) aren't failures."""
+import re
 import shutil
 import subprocess
 import unittest
@@ -18,11 +19,16 @@ ERRORS = ["syntax", "required", "signal-handler-parameters", "duplicate-property
 @unittest.skipUnless(QMLLINT, "needs qmllint (qt6-declarative)")
 class QmlLint(unittest.TestCase):
     def test_no_load_errors(self):
-        files = subprocess.run(["git", "ls-files", "plasmoids/*.qml", "qml/*.qml", "lnf/*.qml"], cwd=ROOT,
+        files = subprocess.run(["git", "ls-files", "plasmoids/*.qml", "qml/*.qml", "lnf/*.qml", "modules/*.qml"], cwd=ROOT,
                                capture_output=True, text=True, check=True).stdout.split()
         self.assertTrue(files)
-        cmd = [QMLLINT, "-I", "qml", "-I", str(Path.home() / ".local/lib/qt6/qml"), "-I", "/usr/lib/qt6/qml",
-               "--only-explicit-categories"]
+        mod_qml_args = []
+        for qdir in sorted((ROOT / "modules").glob("*/qml")):
+            if qdir.is_dir():
+                mod_qml_args += ["-I", str(qdir.relative_to(ROOT))]
+        cmd = [QMLLINT, "-I", "qml", "-I", "qml/AtomSettings/skin", *mod_qml_args,
+               "-I", str(Path.home() / ".local/lib/qt6/qml"),
+               "-I", "/usr/lib/qt6/qml", "--only-explicit-categories"]
         for c in ERRORS:
             cmd += [f"--{c}", "error"]
         out = subprocess.run(cmd + files, cwd=ROOT, capture_output=True, text=True, timeout=300)
@@ -30,6 +36,25 @@ class QmlLint(unittest.TestCase):
         self.assertNotIn("Unknown option", text)            # (a qmllint too old for these options)
         errors = [l for l in text.splitlines() if l.startswith("Error")]
         self.assertEqual(errors, [], "\n" + "\n".join(errors))
+
+
+class QmlTraps(unittest.TestCase):
+    # Words that make a value flip INSIDE a geometry notification (a resize, a Loader's item completing).
+    GEOMETRY = re.compile(r"\b(overflows?|scrolled|content(X|Y|Width|Height)|(implicit)?([Ww]idth|[Hh]eight))\b")
+
+    def test_layer_not_toggled_by_geometry(self):
+        """layer.enabled bound to a geometry-driven value SEGVs plasmashell: switching it off inside a geometry
+        notification deletes the layer's ShaderEffectSource while QQuickItem::geometryChange still walks its COPY
+        of the listeners (crashed ThemeStudio 2026-12-06). Defer the switch: `property bool fade`, set from
+        Qt.callLater (ThemeStudio otherWrap, Stage rowsBox)."""
+        bad = []
+        for top in ("qml", "plasmoids", "modules", "lnf", "kwin"):
+            for f in sorted((ROOT / top).rglob("*.qml")):
+                for n, line in enumerate(f.read_text(errors="replace").splitlines(), 1):
+                    m = re.search(r"\blayer\.enabled\s*:\s*(.+)", line)
+                    if m and self.GEOMETRY.search(m.group(1).split("//")[0]):
+                        bad.append(f"{f.relative_to(ROOT)}:{n}: {line.strip()}")
+        self.assertEqual(bad, [], "\n" + "\n".join(bad))
 
 
 if __name__ == "__main__":

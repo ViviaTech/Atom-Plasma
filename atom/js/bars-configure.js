@@ -55,7 +55,7 @@ panels().forEach(function (p) {
         tasks.writeConfig("launchers", mainPins);
     }
     // the wallpaper picker lives inside the launcher now (Meta+Shift+W)
-    old = old.concat(have["com.zinoxx.wallpicker"] || []);
+    Object.keys(have).filter(k => k.endsWith(".wallpicker")).forEach(k => { old = old.concat(have[k] || []); });
     old.forEach(function (w) { w.remove(); });
     if (ARGS.with_tiling) one(ARGS.tiling);
     var st = one(ARGS.status);
@@ -63,8 +63,8 @@ panels().forEach(function (p) {
     // shortcut belongs to one widget: the main bar's
     if (main && !st.globalShortcut) st.globalShortcut = "Meta+V";
     (ARGS.meters || []).forEach(function (plugin) { one(plugin); });
-    one("com.zinoxx.sysstats");
-    one("com.zinoxx.session");
+    one("com.viviatech.sysstats");
+    one("com.viviatech.session");
     // the old secondary bars' show-desktop button isn't one of the islands
     (have["org.kde.plasma.showdesktop"] || []).forEach(function (w) { w.remove(); });
     one(ARGS.shell);            // the panels' host (no width on the bar)

@@ -5,11 +5,11 @@ bars themselves (main(), `panel/build.py`).
 Every screen's bar, left to right (the same islands everywhere: they show on ONE screen at a time, the
 pointer's unless a fullscreen window covers it; kwin/rice_islands fades the bars in and out):
   [launcher]  [tasks] ........ [Claude | system rings] [status | tiling | power] [clock]
-[tiling] is com.zinoxx.tiling (auto-tiling on/off for that screen).
+[tiling] is com.viviatech.tiling (auto-tiling on/off for that screen).
 Two looks per bar: free (islands over the wallpaper) and docked (a window is maximized or touches the bar:
 a floor fills the gaps up to the window's edge and the islands flatten into it). Both are Colorizer presets
 (dock_presets) that its preset auto-loading switches between; its property animations do the morph.
-[launcher] is com.zinoxx.launcher (replaces Kickoff); [tasks] is Glimpse (com.zinoxx.glimpse):
+[launcher] is com.viviatech.launcher (replaces Kickoff); [tasks] is Glimpse (com.viviatech.glimpse):
 pinned apps here, open windows in its top strip.
 A stock task manager found on a bar is replaced by it, pins included.
 
@@ -38,12 +38,12 @@ PRESET = Path("/usr/share/plasma/plasmoids/luisbocanegra.panel.colorizer/content
 PRESET_COPY = ROOT / "atom/data/colorizer-preset.json"
 COLORIZER = "luisbocanegra.panel.colorizer"
 SPACER = "org.kde.plasma.panelspacer"
-TASKS = "com.zinoxx.glimpse"
-TILING = "com.zinoxx.tiling"
-LAUNCHER = "com.zinoxx.launcher"           # replaces Kickoff (favourites are Plasma's shared ones)
-SHELL = "com.zinoxx.shell"                 # draws the bar widgets' panels on one morphing sheet (qml/Atom)
-CLOCK = "com.zinoxx.clock"                 # the clock island (its calendar on the sheet); replaces the stock clock
-STATUS = "com.zinoxx.status"               # the status island (tray icons, system state, the control center);
+TASKS = "com.viviatech.glimpse"
+TILING = "com.viviatech.tiling"
+LAUNCHER = "com.viviatech.launcher"           # replaces Kickoff (favourites are Plasma's shared ones)
+SHELL = "com.viviatech.shell"                 # draws the bar widgets' panels on one morphing sheet (qml/Atom)
+CLOCK = "com.viviatech.clock"                 # the clock island (its calendar on the sheet); replaces the stock clock
+STATUS = "com.viviatech.status"               # the status island (tray icons, system state, the control center);
                                            # replaces Plasma's system tray
 LEGACY_TASKS = ["org.kde.plasma.icontasks", "org.kde.plasma.taskmanager"]
 ISLAND_RADIUS = TOKENS["radius"]["md"]     # islands share the windows' corner radius
@@ -392,8 +392,8 @@ def island_overrides(p, panel, docked=False):
         real = [w for _, w in group if w != SHELL]          # (the shell's host has no width)
         pad = max((PADS.get(w, 0) for w in real), default=0) if len(real) == 1 else 0
         name = f"Island {n}"
-        stock = all(not w.startswith("com.zinoxx.") for w in real)
-        if "com.zinoxx.launcher" in real:
+        stock = all(not w.startswith("com.viviatech.") for w in real)
+        if "com.viviatech.launcher" in real:
             overrides[name] = launcher_style(p, docked, style=st)
         else:
             overrides[name] = island_style(p, acc, states=len(real) == 1, fg=stock, docked=docked, style=st)
@@ -593,15 +593,20 @@ def _pos(bar, wid):
     return order.index(wid) if wid in order else len(order)
 
 
-def meter_plasmoids(cfg=None, include_disabled=True):
-    """Meters-island module plasmoids in display order (ahead of com.zinoxx.sysstats).
+def bar_plasmoids(slot="meters", cfg=None, include_disabled=True):
+    """Module plasmoids targeting `slot`, in display order.
     When include_disabled=True, includes all discovered modules whose plasmoid is installed so toggling
-    them in Misc Modules hides/shows them live without rebuilding the panel."""
+    them hides/shows them live without rebuilding the panel."""
     from . import modules
-    mods = [m for m in modules.discover() if m["bar_slot"] == "meters" and m["plasmoid"]]
+    mods = [m for m in modules.discover() if m["bar_slot"] == slot and m["plasmoid"]]
     if include_disabled:
         return [m["plasmoid"] for m in mods if m["plasmoid_path"] or (HOME / ".local/share/plasma/plasmoids" / m["plasmoid"]).exists()]
     return [m["plasmoid"] for m in mods if modules.is_enabled(m["id"], cfg)]
+
+
+def meter_plasmoids(cfg=None, include_disabled=True):
+    """Meters-island module plasmoids in display order (ahead of com.viviatech.sysstats)."""
+    return bar_plasmoids("meters", cfg=cfg, include_disabled=include_disabled)
 
 
 def order_for(ids, others=(), meters=None):
@@ -615,8 +620,8 @@ def order_for(ids, others=(), meters=None):
     # system's state, tiling and power share another)
     seq = [k(LAUNCHER), s[0],
            k(TASKS), ids["expanding"], k(SHELL), k(COLORIZER), s[1],
-           *(k(p) for p in meter_plugins), k("com.zinoxx.sysstats"), s[2],
-           k(STATUS), k(TILING), k("com.zinoxx.session"), s[3],
+           *(k(p) for p in meter_plugins), k("com.viviatech.sysstats"), s[2],
+           k(STATUS), k(TILING), k("com.viviatech.session"), s[3],
            k(CLOCK)]
     extra = s[4:]
     # a widget that isn't there (its feature is off) leaves its spacer spare
@@ -697,10 +702,16 @@ def sync_meter_modules(cfg=None):
 # Every screen's bar holds the same islands: they show on one screen at a time (kwin/rice_islands).
 # The launcher and the clock are the corner notches, so nothing sits outside them: the shell's host (no width,
 # but Colorizer would still draw its island's end) and spare spacers go in the stretch.
-TEMPLATE = [LAUNCHER, "|", TASKS, "~", SHELL, COLORIZER, "|", "com.zinoxx.claudeusage", "com.zinoxx.geminiusage",
-            "com.zinoxx.sysstats", "|", STATUS, TILING, "com.zinoxx.session", "|", CLOCK]
+# Optional meter-island modules are discovered dynamically via `bar_template()` rather than hardcoded here.
 SPACER_PX = 4      # a small spacer's length: with Colorizer's 6 px spacing either side, 16 px between islands
 BAR_PX = 49        # a bar's thickness at UI size 1 (logical px): 56 on the desk monitors at today's size
+
+
+def bar_template(cfg=None, include_disabled=True):
+    """Full bar widget template with dynamically discovered meters-slot module plasmoids."""
+    meters = meter_plasmoids(cfg, include_disabled=include_disabled)
+    return [LAUNCHER, "|", TASKS, "~", SHELL, COLORIZER, "|", *meters, "com.viviatech.sysstats",
+            "|", STATUS, TILING, "com.viviatech.session", "|", CLOCK]
 
 
 def _qround(x):
@@ -733,9 +744,7 @@ def ensure_bars(ss, cfg):
     """One rice bar on every screen: a screen without a panel gets one from the module-aware template, and
     every bar's thickness follows its screen's UI size. Returns the new panels' ids."""
     from . import caps
-    meters = meter_plasmoids(cfg, include_disabled=True)
-    t = [LAUNCHER, "|", TASKS, "~", SHELL, COLORIZER, "|", *meters, "com.zinoxx.sysstats",
-         "|", STATUS, TILING, "com.zinoxx.session", "|", CLOCK]
+    t = bar_template(cfg, include_disabled=True)
     off = {TILING} if not caps.feature("tiling", cfg) else set()
 
     widgets = [w for i, w in enumerate(t) if w not in off and not (w == "|" and i and t[i - 1] in off)]

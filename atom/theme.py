@@ -5,7 +5,7 @@ import subprocess
 import sys
 from pathlib import Path
 
-from . import apps, displays, icons, kde, kwin, palette, presets, screens, terminals, tokens, util, walls
+from . import apps, displays, icons, kde, kwin, palette, presets, screens, settings_skin, terminals, tokens, util, walls
 from .util import HOME, ROOT, STATE
 
 OV_KEYS = ("mood", "primary", "secondary", "tertiary", "intensity")
@@ -13,7 +13,7 @@ TEMPLATES = {  # template in ~/.config/plasma-rice/templates -> output; {{name}}
     "starship.toml": HOME / ".config/starship.toml",
     "shell.zsh": HOME / ".config/zsh/rice-colors.zsh",     # read by shell/rice.zsh
 }
-SPLASH_PALETTE = HOME / ".local/share/plasma/look-and-feel/com.zinoxx.rice/contents/splash/palette.js"
+SPLASH_PALETTE = HOME / ".local/share/plasma/look-and-feel/com.viviatech.rice/contents/splash/palette.js"
 
 
 def fail(msg):
@@ -153,6 +153,7 @@ def retheme(ss, img, cfg):
         ("palettes", write_palettes, p, tp),
         ("Plasma Style", kde.apply_style, p),
         ("colour scheme", kde.apply_scheme, p),
+        ("settings skin", settings_skin.apply, p),
         ("login screen", stage_login, p, img),
         ("window borders", kwin.apply_kwin, p),
         ("Konsole", terminals.apply_konsole, tp),
@@ -363,7 +364,7 @@ def page():
             "screens": screens_info([dict(s) for s in ss]), "presets": presets_info(ss),
             "presetLen": presets.PRESET_LEN, "moods": list(palette.MOODS), "ui": ui_info(ds),
             "top": {"size": screens.top_size(cfg)},     # (read after screens(): it migrates settings)
-            "modules": modules.state_list(cfg),
+            "modules": modules.state_list(cfg, tiers=modules.EXTERNAL_TIERS),
             "modulesDir": str(modules.USER_DIR),
             "missingBarModules": panel.missing_meter_plasmoids(cfg),
             "arrangement": {"problem": displays.describe(issues, ds), "fix": fix}}

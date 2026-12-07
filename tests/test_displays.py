@@ -3,16 +3,21 @@ the JSON `kscreen-doctor -j` prints and parsed EDIDs, nothing asks the desktop.
 
     python3 -m unittest discover -s tests
 """
+import json
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 import api  # noqa: F401  (puts the repo on sys.path)
 from atom import displays as D
+from atom import screens as S
 from atom import util
 
 ASUS4K = {"maker": "AUS", "product": "2755", "serial": "SBLMQS095780", "model": "VG27UQ1A", "mm_w": 600, "mm_h": 340}
 ASUS2K = {"maker": "AUS", "product": "27fa", "serial": "S1LMQS102173", "model": "VG27AQA1A", "mm_w": 600, "mm_h": 340}
+LG4K = {"maker": "GSM", "product": "5b55", "serial": "LG1234", "model": "27GP950", "mm_w": 600, "mm_h": 340}
+MITV = {"maker": "XMD", "product": "0030", "serial": "1", "model": "Mi TV", "mm_w": 1440, "mm_h": 810}
 PANEL = {"maker": "CMN", "product": "1556", "serial": "", "model": "N156HMA-GA1", "mm_w": 340, "mm_h": 190}
 
 
@@ -87,6 +92,32 @@ class Identity(unittest.TestCase):
             finally:
                 D.REGISTRY = old
 
+    def test_tv_and_duplicate_labels_are_distinguished(self):
+        # 4K monitor + 4K TV get distinct natural labels ("4K" vs "4K TV") and XMD resolves to Xiaomi
+        ds = topo(out("DP-9", 0, 0, 3840, 2160, 1.6, (597, 336), priority=1),
+                  out("HDMI-A-1", 2400, 0, 3840, 2160, 1.5, (1440, 810)),
+                  edid={"DP-9": ASUS4K, "HDMI-A-1": MITV})
+        by_conn = {d.connector: d for d in ds}
+        self.assertEqual(by_conn["HDMI-A-1"].name, "Xiaomi Mi TV")
+        self.assertTrue(by_conn["HDMI-A-1"].is_tv)
+        self.assertEqual((by_conn["DP-9"].label, by_conn["HDMI-A-1"].label), ("4K", "4K TV"))
+
+        # Two 4K monitors from different makers use the maker name
+        diff = topo(out("DP-1", 0, 0, 3840, 2160, 1.5, (597, 336), priority=1),
+                    out("DP-2", 2560, 0, 3840, 2160, 1.5, (597, 336)),
+                    edid={"DP-1": ASUS4K, "DP-2": LG4K})
+        self.assertEqual([d.label for d in diff], ["ASUS 4K", "LG 4K"])
+
+        # Two identical 4K monitors fall back to connector disambiguation
+        same = topo(out("DP-1", 0, 0, 3840, 2160, 1.5, (597, 336), priority=1),
+                    out("DP-2", 2560, 0, 3840, 2160, 1.5, (597, 336)),
+                    edid={"DP-1": ASUS4K, "DP-2": dict(ASUS4K, serial="OTHER")})
+        self.assertEqual([d.label for d in same], ["4K · DP-1", "4K · DP-2"])
+
+        # Model already starting with maker doesn't double-prefix
+        pref = topo(out("DP-1", 0, 0, 2560, 1440), edid={"DP-1": dict(ASUS2K, model="ASUS ProArt")})
+        self.assertEqual(pref[0].name, "ASUS ProArt")
+
 
 class Arrangement(unittest.TestCase):
     def assertSound(self, ds):
@@ -159,10 +190,70 @@ class Arrangement(unittest.TestCase):
         moved = D.fix(ds)
         self.assertTrue(all(x >= 0 and y >= 0 for x, y in moved.values()), moved)
 
+    def test_a_fix_normalizes_positive_origin_to_zero(self):
+        ds = topo(out("DP-1", 1920, 120, 2560, 1440, priority=1),
+                  out("DP-2", 4480, 120, 1920, 1080))
+        moved = D.fix(ds)
+        self.assertEqual(moved, {"DP-1": (0, 0), "DP-2": (2560, 0)})
+        self.assertSound(apply(ds, moved))
+
+    def test_horizontal_row_overlap_separates_sideways_not_vertically(self):
+        # Regression: DP-9 (2400x1350) at x=1920 overlapping DP-2 (2226x1252) at x=2400 used to get
+        # pushed *below* DP-2 to (1920, 1253) because 1252 < 1920. It must stay in the row on the left.
+        ds = topo(out("DP-9", 1920, 0, 3840, 2160, 1.6, (597, 336), priority=3),
+                  out("DP-2", 2400, 0, 2560, 1440, 1.15, (597, 336), priority=1),
+                  out("eDP-2", 4627, 310, 1920, 1080, 1.0, (344, 193), priority=2, typ=7))
+        moved = D.fix(ds)
+        apply(ds, moved)
+        self.assertSound(ds)
+        by_conn = {d.connector: (d.x, d.y) for d in ds}
+        self.assertEqual(by_conn["DP-9"], (0, 0))
+        self.assertEqual(by_conn["DP-2"], (2400, 0))
+        self.assertEqual(by_conn["eDP-2"], (4627, 310))
+
     def test_one_screen_needs_nothing(self):
         ds = topo(out("eDP-1", 0, 0, 1920, 1080, typ=7))
         self.assertSound(ds)
         self.assertTrue(ds[0].primary)
+
+
+class ScreenMatching(unittest.TestCase):
+    def test_screens_matches_by_connector_and_normalized_origin(self):
+        # KScreen reports a shifted origin (1920, 0) while Plasma reports (0, 0)
+        ds = topo(out("DP-2", 1920, 0, 2560, 1440, 1.0, (597, 336), priority=1),
+                  out("HDMI-A-1", 4480, 0, 3840, 2160, 1.5, (1440, 810)),
+                  edid={"DP-2": ASUS2K, "HDMI-A-1": MITV})
+        with tempfile.TemporaryDirectory() as tmp:
+            img_a = Path(tmp) / "a.jpg"
+            img_b = Path(tmp) / "b.jpg"
+            img_a.write_bytes(b"a")
+            img_b.write_bytes(b"b")
+
+            # 1. Direct connector mapping from screenForConnector()
+            fake_by_conn = [
+                {"id": 10, "screen": 0, "connector": "DP-2", "x": 0, "y": 0, "w": 2560, "h": 1440, "image": f"file://{img_a}"},
+                {"id": 11, "screen": 1, "connector": "HDMI-A-1", "x": 2560, "y": 0, "w": 2560, "h": 1440, "image": f"file://{img_b}"},
+            ]
+            with mock.patch.object(S.displays, "probe", return_value=ds), \
+                 mock.patch.object(S.displays, "remember", return_value={}), \
+                 mock.patch.object(S.migrate, "upgrade"), \
+                 mock.patch.object(S.panel, "shell", return_value=json.dumps(fake_by_conn)):
+                matched = S.screens(cfg={})
+            self.assertEqual([(s["name"], s["label"], s["image"]) for s in matched],
+                             [("DP-2", "1440p", str(img_a)), ("HDMI-A-1", "4K TV", str(img_b))])
+
+            # 2. Coordinate fallback when Plasma has normalized origin to (0, 0) and connector is omitted
+            fake_no_conn = [
+                {"id": 10, "screen": 0, "connector": "", "x": 0, "y": 0, "w": 2560, "h": 1440, "image": str(img_a)},
+                {"id": 11, "screen": 1, "connector": "", "x": 2560, "y": 0, "w": 2560, "h": 1440, "image": str(img_b)},
+            ]
+            with mock.patch.object(S.displays, "probe", return_value=ds), \
+                 mock.patch.object(S.displays, "remember", return_value={}), \
+                 mock.patch.object(S.migrate, "upgrade"), \
+                 mock.patch.object(S.panel, "shell", return_value=json.dumps(fake_no_conn)):
+                matched_fb = S.screens(cfg={})
+            self.assertEqual([(s["name"], s["image"]) for s in matched_fb],
+                             [("DP-2", str(img_a)), ("HDMI-A-1", str(img_b))])
 
 
 class Size(unittest.TestCase):
