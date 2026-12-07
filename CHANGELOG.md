@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 1.2.0 (2026-12-07)
+
 **Atom Desktop**
 - Atom Plasma is now Atom Desktop: a desktop shell built on KDE Plasma. The new name says what Atom is and drops
   "Plasma", which is KDE's own product name. Nothing moves on your machine: same folder, same `rice.py`, same
