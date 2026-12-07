@@ -98,7 +98,7 @@ class Mic:
 
 def loudness(samples, rate, hz=20):
     """A clip's loudness `hz` times a second, 0..1 (RMS per step over the clip's loudest step, eased so quiet
-    syllables still show): the bar's light follows the voice with it (Horizon.qml)."""
+    syllables still show): the top strip's light follows the voice with it (Horizon.qml)."""
     x = np.asarray(samples, np.float32)
     step = max(1, int(rate) // hz)
     n = len(x) // step
@@ -109,6 +109,17 @@ def loudness(samples, rate, hz=20):
     if peak <= 1e-6:
         return [0.0] * n
     return [round(float(v), 2) for v in (rms / peak) ** 0.6]
+
+
+def mic_level(frame, floor_db=-50.0, top_db=-16.0):
+    """How loud a mic frame is, 0..1 in tenths on a dB scale (`floor_db` and quieter -> 0, `top_db` -> 1): the
+    top strip's light ripples with the user's voice by it while it listens (Horizon.qml)."""
+    x = np.asarray(frame, np.float32)
+    rms = float(np.sqrt(np.mean(x * x))) if len(x) else 0.0
+    if rms <= 1e-9:
+        return 0.0
+    db = 20.0 * float(np.log10(rms))
+    return round(min(1.0, max(0.0, (db - floor_db) / (top_db - floor_db))), 1)
 
 
 class Speaker:

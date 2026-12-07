@@ -29,7 +29,7 @@ import time
 import numpy as np
 
 from . import config
-from .audio import FRAME, RATE, Ducker, Mic, Speaker, chime, loudness, pick_source, source_muted
+from .audio import FRAME, RATE, Ducker, Mic, Speaker, chime, loudness, mic_level, pick_source, source_muted
 from .brain import Brain
 from .claude_code import CodeBrain
 from .ears import Spotter, Stt, Turn, Vad, Wake
@@ -99,7 +99,10 @@ class Agent:
         self.muted = False
         self.no_key = False
         self.state_out = ""
-        self.speech = None              # the speech clip playing now: {t0, hz, env} (the bar's light follows it)
+        self.speech = None              # the speech clip playing now: {t0, hz, env} (the top strip's light follows it)
+        self.level = 0.0                # capture: how loud the user is now, 0..1 in tenths (the light ripples with it)
+        self.waiting = None             # capture, before the first word: {since, until (epoch s), follow}
+        self.shown = (0.0, None)        # (level, waiting) as the state file last said them
         self.speaker.on_clip = self._on_clip
         config.RUNTIME.mkdir(parents=True, exist_ok=True)
 
@@ -310,11 +313,12 @@ class Agent:
 
     # ---------------------------------------------------------------- capturing an utterance
     def begin_capture(self, purpose, onset_s, preroll=False, skip=0, cut=False, carry="", preroll_s=0.64,
-                      named=False, by_name=False):
+                      named=False, by_name=False, follow=False):
         """Listen for an utterance. preroll = start with the last `preroll_s` (the words may have begun already);
         cut = after a wake: words that began before this moment are the wake phrase, so they're dropped (named:
         everything up to the name is);
-        carry = the request so far, when the user went on talking after it seemed to end (they're mid-word)."""
+        carry = the request so far, when the user went on talking after it seemed to end (they're mid-word);
+        follow = a follow-up after an answer (the state file says how long it waits for a first word)."""
         self.load_heavy()
         with self.lock:
             self.grace = None
@@ -346,6 +350,10 @@ class Agent:
                 if sum(self.vad.prob(f) >= VAD_ON for f in tail) >= 2:
                     self.started = True
                     self.ep = Endpoint(self.cfg.get("pause"))
+            now = time.time()
+            self.level = 0.0
+            self.waiting = None if self.started else {"since": round(now, 2), "until": round(now + onset_s, 2),
+                                                      "follow": follow}
             self.mode = "capture"
         self._set_state()
 
@@ -353,6 +361,9 @@ class Agent:
         with self.lock:
             if self.mode == "capture":
                 self._capture_step(frame)
+            shown = (self.level, self.waiting)
+        if shown != self.shown:                  # (the light ripples with the voice: tell it as the level changes)
+            self._set_state()
 
     def _capture_step(self, frame):
         if self.backlog is not None:
@@ -365,10 +376,12 @@ class Agent:
         p = self.vad.prob(frame)
         if self.n < self.skip_until:
             p = 0.0
+        self.level = round(mic_level(frame) * min(1.0, p / VAD_ON), 1)   # (speech only, not keys or a fan)
         if not self.started:
             self.voiced = self.voiced + 1 if p >= VAD_ON else 0
             if self.voiced >= 2:
                 self.started = True
+                self.waiting = None
                 self.last_voice = self.n
                 self.ep = Endpoint(self.cfg.get("pause"))
             elif self.n >= self.deadline:
@@ -544,7 +557,7 @@ class Agent:
             return
         time.sleep(0.2)                         # (the tail of its own voice)
         self.mic.drain()
-        self.begin_capture("command", FOLLOW_UP_S)
+        self.begin_capture("command", FOLLOW_UP_S, follow=True)
 
     def _announce(self, text):
         cancel = self.new_cancel()
@@ -737,7 +750,7 @@ class Agent:
 
     def _on_clip(self, tag, samples, rate):
         """The speaker started a clip, or ran dry: say so in the state file at once (it said "speaking" only at
-        the next 2 s housekeeping), with the speech's loudness so the bar's light can follow the voice."""
+        the next 2 s housekeeping), with the speech's loudness so the top strip's light can follow the voice."""
         self.speech = ({"t0": round(time.time(), 3), "hz": 20, "env": loudness(samples, rate, 20)}
                        if tag == "speech" else None)
         self._set_state()
@@ -752,7 +765,10 @@ class Agent:
                "loading" if self.loading else "unloaded", "heard": self.heard, "said": self.said,
                "jobs": self.jobs.summary(),
                "speech": self.speech if state == "speaking" else None,
+               "level": self.level if state == "listening" else 0.0,
+               "waiting": self.waiting if state == "listening" else None,
                "ts": time.time()}
+        self.shown = (self.level, self.waiting)
         text = json.dumps(doc)
         with STATE_LOCK:
             if text != self.state_out:

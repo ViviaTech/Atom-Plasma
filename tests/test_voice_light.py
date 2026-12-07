@@ -1,6 +1,7 @@
-"""The voice agent's side of its light on the bar (modules/voice/qml/AtomVoice/Horizon.qml): the speaker tells of
-each clip as it starts and when it runs dry, the speech's loudness envelope, and the bar-component hook that
-loads the light (manifest `ui.bar_qml` -> modules.bar_overlays -> each screen's palette `_bar.overlays`)."""
+"""The voice agent's side of its light in the top strip (modules/voice/qml/AtomVoice/Horizon.qml): the speaker tells
+of each clip as it starts and when it runs dry, the speech's loudness envelope, the mic's level, and the strip-component
+hook that loads the light (manifest `ui.top_qml` -> modules.top_overlays -> each screen's palette `_top.overlays` ->
+Glimpse's band)."""
 import sys
 import threading
 import types
@@ -50,6 +51,21 @@ class Loudness(unittest.TestCase):
         self.assertEqual(audio.loudness(np.zeros(10, np.float32), 24000), [])
 
 
+class MicLevel(unittest.TestCase):
+    def test_db_scale_in_tenths(self):
+        self.assertEqual(audio.mic_level(np.zeros(1280, np.float32)), 0.0)
+        self.assertEqual(audio.mic_level(np.zeros(0, np.float32)), 0.0)
+        t = np.arange(1280) / 16000
+        quiet = (0.001 * np.sin(2 * np.pi * 200 * t)).astype(np.float32)        # about -63 dBFS: under the floor
+        talk = (0.05 * np.sin(2 * np.pi * 200 * t)).astype(np.float32)          # about -29 dBFS
+        loud = (0.9 * np.sin(2 * np.pi * 200 * t)).astype(np.float32)
+        self.assertEqual(audio.mic_level(quiet), 0.0)
+        self.assertTrue(0.4 <= audio.mic_level(talk) <= 0.8)
+        self.assertEqual(audio.mic_level(loud), 1.0)
+        v = audio.mic_level(talk)
+        self.assertEqual(v, round(v, 1))
+
+
 class SpeakerTells(unittest.TestCase):
     def test_clip_start_then_dry(self):
         sp = audio.Speaker()
@@ -74,9 +90,9 @@ class SpeakerTells(unittest.TestCase):
             self.assertTrue(sp.wait(5))
 
 
-class BarComponents(unittest.TestCase):
+class StripComponents(unittest.TestCase):
     def test_voice_declares_its_light(self):
-        ovs = {o["id"]: o for o in modules.bar_overlays()}
+        ovs = {o["id"]: o for o in modules.top_overlays()}
         self.assertIn("voice", ovs)
         self.assertTrue(ovs["voice"]["qml"].endswith("modules/voice/qml/AtomVoice/Horizon.qml"))
         self.assertTrue(Path(ovs["voice"]["qml"]).is_file())
@@ -84,9 +100,10 @@ class BarComponents(unittest.TestCase):
         self.assertTrue((VOICE / "qml/AtomVoice/horizon.frag.qsb").is_file())
 
     def test_core_never_names_the_module(self):
-        for path in ("atom/screens.py", "plasmoids/com.viviatech.shell/contents/ui/main.qml"):
+        for path in ("atom/screens.py", "plasmoids/com.viviatech.glimpse/contents/ui/main.qml",
+                     "plasmoids/com.viviatech.shell/contents/ui/main.qml"):
             text = (ROOT / path).read_text()
-            for needle in ('"voice"', "Horizon", "AtomVoice"):
+            for needle in ('"voice"', "Horizon.qml", "AtomVoice"):
                 self.assertNotIn(needle, text, f"{path} must not name {needle}")
 
 

@@ -22,10 +22,12 @@
   exact layout and every window. Unplugging the TV brings the desk screens back by themselves.
 
 **Voice Agent**
-- A light on the bar while you talk with it: a thin line opens on the islands' top edge when it hears its name,
-  swells and brightens with its own voice as it answers, and draws back and fades when the conversation ends.
-  Nothing shows (or runs) the rest of the time. Turn it off with the module's "Light on the bar" option.
-- Modules can now put their own component on the bar (`ui.bar_qml` in module.json).
+- A light in the top strip while you talk with it: when it hears its name, two sparks run in from the corners and
+  a fine filament lights in the middle of the strip. Your voice ripples its strands in toward the centre, its own
+  voice ripples them out (in its own colour), they twist slowly while it thinks, and after an answer the line burns
+  down like a fuse while it waits for your reply. It lives inside the strip's black, so it reads on any wallpaper;
+  nothing shows (or runs) the rest of the time. Turn it off with the module's "Light in the top strip" option.
+- Modules can now put their own component in the top strip (`ui.top_qml` in module.json).
 - It answers to its name the way people really say it, in English, Spanish or Portuguese: a slightly off
   pronunciation, or a name the recognizer wrote a little wrong ("New Trino", "Nutrino", "Neutrinho"), still wakes it
   and is cut from your request, while ordinary words that merely look alike don't.

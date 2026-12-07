@@ -443,13 +443,14 @@ def desk_overlays(cfg=None):
     return out
 
 
-def bar_overlays():
-    """List of `{"id", "qml", "default"}` for every module declaring `ui.bar_qml`: a component each bar's shell
-    host (com.viviatech.shell) loads once per bar while that module is on (it reads the module's live mode
-    through Atom.Prefs, so turning a module on or off needs no palette rewrite; `default` = its default_enabled)."""
+def top_overlays():
+    """List of `{"id", "qml", "default"}` for every module declaring `ui.top_qml`: a component the top strip
+    (com.viviatech.glimpse's band, one per screen) lays over its bezel while that module is on (it reads the
+    module's live mode through Atom.Prefs, so turning a module on or off needs no palette rewrite; `default` = its
+    default_enabled)."""
     out = []
     for m in discover():
-        rel = (m.get("ui") or {}).get("bar_qml")
+        rel = (m.get("ui") or {}).get("top_qml")
         if not rel:
             continue
         qml_path = (Path(m["dir"]) / rel).resolve()

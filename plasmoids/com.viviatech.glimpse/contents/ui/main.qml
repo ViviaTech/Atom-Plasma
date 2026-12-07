@@ -94,6 +94,12 @@ PlasmoidItem {
     function px(v) { return Math.round(v * topScale) }
 
     readonly property int stripHeight: Math.round(cfg.stripHeight * topScale)
+    // Optional modules' components for the strip (manifest `ui.top_qml`, listed in the palette's `_top.overlays`):
+    // each band loads one while its module is on (Prefs: live), sized to the strip and handed its screen, the
+    // strip's height and this palette. Core never names a module: what each draws is the module's business (it
+    // hides with the resting band: under the opened shelf and fullscreen windows).
+    readonly property string topOverlaysKey: JSON.stringify(pal.values._top && pal.values._top.overlays ? pal.values._top.overlays : [])
+    readonly property var topOverlays: JSON.parse(topOverlaysKey)      // (a new array only when the list changes)
     readonly property int barH: 44                     // the opened band: fixed, only its contents scale
     readonly property int iconSize: Math.min(px(28), barH - 10)
     readonly property int slot: iconSize + px(16)
@@ -674,6 +680,24 @@ PlasmoidItem {
                     rimA: root.cPrimary
                     rimB: root.cTertiary
                     rimStops: root.pal.values._rim || []
+                }
+                // optional modules' strip components (manifest `ui.top_qml`, see topOverlays), over the bezel
+                Repeater {
+                    model: root.topOverlays
+                    delegate: Loader {
+                        required property var modelData
+                        width: bandWin.width
+                        height: root.stripHeight
+                        active: !!modelData.qml && Prefs.moduleEnabled(modelData.id, modelData["default"] !== false)
+                        source: active ? "file://" + modelData.qml : ""
+                        onLoaded: {
+                            const it = item
+                            if (!it) return
+                            if ("screenObj" in it) it.screenObj = Qt.binding(() => bandWin.modelData)
+                            if ("stripH" in it) it.stripH = Qt.binding(() => root.stripHeight)
+                            if ("pal" in it) it.pal = root.pal
+                        }
+                    }
                 }
                 Row {
                     id: pillRow
