@@ -175,25 +175,10 @@ ACTIONS = {
 }
 
 
-def look_at_screen():
-    """A JPEG of the monitor in use (Spectacle, no window, no notification), at most 1568 px wide."""
-    from PIL import Image
-    config.RUNTIME.mkdir(parents=True, exist_ok=True)
-    shot = config.RUNTIME / "screen.png"
-    shot.unlink(missing_ok=True)
-    sh(["spectacle", "-b", "-n", "-m", "-o", str(shot)], timeout=15)
-    for _ in range(30):
-        if shot.exists() and shot.stat().st_size > 0:
-            break
-        time.sleep(0.1)
-    if not shot.exists():
-        raise RuntimeError("the screenshot failed")
-    img = Image.open(shot).convert("RGB")
-    img.thumbnail((1568, 1568))
-    buf = io.BytesIO()
-    img.save(buf, "JPEG", quality=82)
-    shot.unlink(missing_ok=True)
-    return base64.standard_b64encode(buf.getvalue()).decode()
+def look_at_screen(screen=""):
+    """A JPEG of the active monitor (or a named monitor / 'all'), at most 1568 px wide."""
+    from . import desktop
+    return desktop.capture_screen(screen)
 
 
 # ---------------------------------------------------------------- the tool definitions the model sees
@@ -230,9 +215,49 @@ def definitions(web_search):
                "user_asked": USER_ASKED},
               ["action", "user_asked"]),
         _tool("look_at_screen",
-              "Take a screenshot of the monitor the user is on and look at it. Use when they mention something on "
-              "screen (an error, a window, a game).",
-              {"question": {"type": "string", "description": "what to look for"}}, ["question"]),
+              "Take a screenshot of the active monitor, all monitors, or a named monitor ('tv', 'main', 'left', "
+              "'laptop'). Use when they mention something on screen or to verify a visual change.",
+              {"question": {"type": "string", "description": "what to look for"},
+               "screen": {"type": "string", "description": "optional monitor: '', 'tv', 'main', 'left', 'laptop', 'all'"}},
+              ["question"]),
+        _tool("window_control",
+              "Inspect or control desktop windows via KWin 6: list (screens + open windows), focus, move (to a named "
+              "screen like 'tv', 'main', 'left', 'laptop', '4k', '1440p'), fullscreen, unfullscreen, maximize, "
+              "minimize, close.",
+              {"action": {"type": "string",
+                          "enum": ["list", "focus", "move", "fullscreen", "unfullscreen", "maximize", "minimize", "close"]},
+               "match": {"type": "string", "description": "substring of app class or window title (e.g. 'zen', 'youtube')"},
+               "window_id": {"type": "string", "description": "exact KWin internalId from list, if known"},
+               "screen": {"type": "string", "description": "target screen for move: 'tv', 'main', 'left', 'laptop', etc."}},
+              ["action"]),
+        _tool("open_app_or_url",
+              "Open a URL in Zen browser or launch a desktop application, optionally placing and focusing it on a "
+              "specific monitor ('tv', 'main', 'left', 'laptop').",
+              {"target": {"type": "string", "description": "URL (https://...) or app name ('zen', 'spotify', 'terminal')"},
+               "screen": {"type": "string", "description": "optional target screen ('tv', 'main', 'left', 'laptop')"},
+               "new_window": {"type": "boolean", "description": "open URL in a fresh window instead of a tab"}},
+              ["target"]),
+        _tool("youtube_search",
+              "Search YouTube and return top results with exact title, channel, duration and watch URL so you can "
+              "pick the right official video before opening it.",
+              {"query": {"type": "string"},
+               "limit": {"type": "integer", "description": "number of results (default 6)"}},
+              ["query"]),
+        _tool("desktop_input",
+              "Send fast keyboard keys/shortcuts ('f' for YouTube fullscreen, 'k' or 'space' to play/pause, 'ctrl+w' "
+              "to close a tab, 'ctrl+l', 'return') or type text into the currently focused window.",
+              {"action": {"type": "string", "enum": ["key", "type"]},
+               "keys": {"type": "string", "description": "space-separated key steps for action='key', e.g. 'f' or 'ctrl+w'"},
+               "text": {"type": "string", "description": "literal text for action='type'"}},
+              ["action"]),
+        _tool("device_control",
+              "Control screen brightness (laptop + external DDC displays), keyboard RGB lights ('laptop', 'razer', "
+              "'all'), QuadCast mic LED ('off', 'dim', or hex), or Atom room lights.",
+              {"target": {"type": "string", "enum": ["brightness", "keyboard_lights", "mic_light", "room"]},
+               "action": {"type": "string", "enum": ["status", "on", "off", "set", "dim", "auto"]},
+               "value": {"type": "string", "description": "percentage 0..100, 'min'/'max', #RRGGBB color, or scene name"},
+               "device": {"type": "string", "description": "optional device: 'all', 'laptop', 'razer', display number, or room label"}},
+              ["target", "action"]),
         _tool("delegate",
               "Start a subagent: Claude Code, the full agent on this machine. It can read anything, run commands, "
               "edit files, search the web, and knows the user's projects, notes and rules. It runs in the background; "

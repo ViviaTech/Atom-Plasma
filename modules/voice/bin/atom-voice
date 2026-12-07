@@ -9,7 +9,11 @@
     atom-voice ask "text"       ask by text; it answers out loud
     atom-voice say "text"       speak a text as is (a voice test)
     atom-voice status           what it is doing, as JSON
-    atom-voice enable|disable   the module hook (rice.py modules enable/disable voice): the Meta+Alt+J shortcut
+    atom-voice train-wake [N]   train a local neural wake-word model (.onnx) for N (default: configured name)
+    atom-voice enroll [N] [K]   record K real clips of your voice saying N, then retrain the wake model
+    atom-voice aec [on|off]     install/remove the PipeWire WebRTC echo-cancel + AGC mic profile
+    atom-voice debug-mic [S]    print live mic dBFS, VAD and wake-word scores for S seconds
+    atom-voice enable|disable   the module hook (rice.py modules enable/disable voice): shortcut + PipeWire AEC
 
 The agent itself is the `atomvoice` package next to this folder; it runs in its own venv
 (~/.local/share/atom-plasma/voice/venv) with pinned packages (requirements.txt) and pinned models
@@ -39,7 +43,43 @@ KEY_FILE = CONF / "anthropic-api-key.cred"
 RUNTIME = Path(os.environ.get("XDG_RUNTIME_DIR") or f"/run/user/{os.getuid()}") / "atom-voice"
 SOCKET = RUNTIME / "control.sock"
 DESKTOP = HOME / ".local/share/applications/atom-voice-talk.desktop"
+AEC_CONF = HOME / ".config/pipewire/pipewire.conf.d/99-atom-voice-aec.conf"
 SHORTCUT = "Meta+Alt+J"     # (Meta+J and friends are Krohnkite's)
+
+AEC_TEMPLATE = """# X-AtomPlasma=true — PipeWire WebRTC echo cancellation + AGC + noise suppression for Atom Voice.
+# Uses monitor.mode + node.passive so it follows your active default sink (speakers, TV, Bluetooth)
+# without hijacking audio output or preventing Bluetooth devices from sleeping.
+context.modules = [
+  {
+    name = libpipewire-module-echo-cancel
+    args = {
+      library.name = "aec/libspa-aec-webrtc"
+      monitor.mode = true
+      capture.props = {
+        node.name = "atom_voice_aec.capture"
+        node.description = "Atom Voice AEC Capture"
+        node.passive = true
+      }
+      playback.props = {
+        node.name = "atom_voice_aec.playback"
+        node.description = "Atom Voice AEC Monitor"
+        node.passive = true
+      }
+      source.props = {
+        node.name = "atom_voice_mic"
+        node.description = "Atom Voice Mic (AEC)"
+        media.class = Audio/Source
+      }
+      aec.args = {
+        webrtc.gain_control = true
+        webrtc.noise_suppression = true
+        webrtc.high_pass_filter = true
+        webrtc.extended_filter = true
+      }
+    }
+  }
+]
+"""
 
 sys.path.insert(0, str(ROOT))
 
@@ -153,8 +193,8 @@ def fetch_model(name):
 
 
 def needed_models(cfg):
-    named = str(cfg.get("name") or "Jarvis").strip().lower() not in ("", "jarvis")   # (any other name: the spotter)
-    return ["wake"] + (["kws"] if named else []) + ["vad", "turn", "stt", tts_model(cfg)]
+    named = str(cfg.get("name") or "Jarvis").strip().lower() not in ("", "jarvis")   # (any other name: neural/spotter)
+    return ["wake"] + (["oww_mel", "oww_emb", "kws"] if named else []) + ["vad", "turn", "stt", tts_model(cfg)]
 
 
 def models_ok(cfg):
@@ -196,6 +236,26 @@ def send(cmd, **kw):
                          "atom-plasma-voice.service")
 
 
+def aec(enable_aec=True, restart=False):
+    if enable_aec:
+        AEC_CONF.parent.mkdir(parents=True, exist_ok=True)
+        changed = (not AEC_CONF.exists()) or (AEC_CONF.read_text() != AEC_TEMPLATE)
+        if changed:
+            AEC_CONF.write_text(AEC_TEMPLATE)
+            log(f"wrote PipeWire WebRTC AEC profile: {AEC_CONF}")
+        if restart and changed:
+            subprocess.run(["systemctl", "--user", "restart", "pipewire", "pipewire-pulse", "wireplumber"],
+                           check=False, timeout=15)
+            log("restarted PipeWire to activate atom_voice_mic")
+    else:
+        if AEC_CONF.exists() and "X-AtomPlasma=true" in AEC_CONF.read_text():
+            AEC_CONF.unlink()
+            log(f"removed {AEC_CONF}")
+            if restart:
+                subprocess.run(["systemctl", "--user", "restart", "pipewire", "pipewire-pulse", "wireplumber"],
+                               check=False, timeout=15)
+
+
 # ---------------------------------------------------------------- the module hook: Meta+Alt+J
 def enable():
     DESKTOP.parent.mkdir(parents=True, exist_ok=True)
@@ -208,11 +268,13 @@ def enable():
     if "[services][atom-voice-talk.desktop]" not in have and shutil.which("kwriteconfig6"):
         subprocess.run(["kwriteconfig6", "--file", "kglobalshortcutsrc", "--group", "services", "--group",
                         "atom-voice-talk.desktop", "--key", "_launch", SHORTCUT], check=False, timeout=10)
+    aec(True, restart=False)
 
 
 def disable():
     if DESKTOP.exists() and "X-AtomPlasma=true" in DESKTOP.read_text():
         DESKTOP.unlink()
+    aec(False, restart=False)
 
 
 # ---------------------------------------------------------------- the API key
@@ -263,8 +325,47 @@ def main(argv):
         enable()
     elif cmd == "disable":
         disable()
-    elif cmd in ("wake", "stop", "status"):
-        print(json.dumps(send(cmd), indent=2))
+    elif cmd in ("wake", "stop", "status", "reload-wake"):
+        print(json.dumps(send(cmd.replace("-", "_")), indent=2))
+    elif cmd in ("train-wake", "enroll"):
+        setup(quiet_notify=True)
+        env = dict(os.environ, PYTHONPATH=f"{MODULE}:{ROOT}")
+        py = str(VENV / "bin/python")
+        mode = "enroll" if cmd == "enroll" else "train"
+        subprocess.run([py, "-m", "atomvoice.train_wake", mode, *argv[1:]], env=env, check=True)
+        try:
+            print(json.dumps(send("reload_wake"), indent=2))
+        except SystemExit:
+            pass
+    elif cmd == "aec":
+        want = (argv[1].lower() if len(argv) > 1 else "on") not in ("off", "0", "false", "disable")
+        aec(want, restart=True)
+    elif cmd == "debug-mic":
+        setup(quiet_notify=True)
+        secs = float(argv[1]) if len(argv) > 1 else 6.0
+        env = dict(os.environ, PYTHONPATH=f"{MODULE}:{ROOT}")
+        py = str(VENV / "bin/python")
+        code = (
+            "import time, os\n"
+            "from atomvoice import audio, config, ears\n"
+            "cfg = config.load()\n"
+            "src = audio.pick_source(str(cfg.get('mic') or ''))\n"
+            "print('mic:', src, 'muted:', audio.source_muted(src) if src else True)\n"
+            "name = str(cfg.get('name') or 'Jarvis')\n"
+            "th = float(cfg.get('wake_threshold') or 0.5)\n"
+            "c = ears.custom_wake_path(name)\n"
+            "w = ears.Wake(th) if name.lower()=='jarvis' else (ears.CustomWake(c, th) if c.is_file() else ears.Spotter(name, th))\n"
+            "vad = ears.Vad(); mic = audio.Mic(); mic.start(src)\n"
+            "end = time.monotonic() + float(" + repr(secs) + ")\n"
+            "while time.monotonic() < end:\n"
+            "  f = mic.read(0.5)\n"
+            "  if f is None: continue\n"
+            "  sc = w.score(f); vp = vad.prob(f); db = audio.frame_db(f)\n"
+            "  if vp >= 0.35 or w.last_raw >= 0.15:\n"
+            "    print(f'db={db:5.1f} vad={vp:.2f} wake_raw={w.last_raw:.3f} trig={sc>=w.threshold}', flush=True)\n"
+            "mic.stop()\n"
+        )
+        subprocess.run([py, "-c", code], env=env, check=True)
     elif cmd in ("ask", "say"):
         if len(argv) < 2:
             raise SystemExit(f"atom-voice {cmd} \"text\"")

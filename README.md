@@ -104,29 +104,29 @@ A minimalist Gemini-inspired usage widget sitting right alongside Claude on the 
 Daily Arch/CachyOS + CVE update advisor (`modules/update-check/bin/update-check.py` + `atom-plasma-update-check.timer`). Publishes structured update notices to `~/.cache/cachy-update.json` and renders them through the desk clock's generic notice overlay API (works standalone or coordinated with Clawd when both are enabled).
 
 ### Voice Agent (`modules/voice/`, off by default)
-Say **"hey Jarvis"** from anywhere (a game, a film) and talk to your desktop. It answers out loud, keeps listening a
-few seconds after each answer so a conversation needs the name only once, checks the system (desktop, audio, GPU,
-network, disk, errors, updates), controls media and volume, looks at the screen, sets timers, searches the web, and
-can do anything Claude Code can: it *is* a Claude Code session. It talks like Claude, briefly, the way a person
-would ("It's Canberra, not Sydney.", "Found it, it's the tv-focus script."), says "One moment." and sends lookups to a
-Haiku subagent in the background, and asks "Sonnet or Opus?" before real work unless you named the model. Other audio ducks while you talk. `Meta+Alt+J` is push-to-talk.
-- **Local speech, on the CPU** (the GPU stays the game's): LiveKit wake word, Silero VAD, Pipecat Smart Turn v3 (it
-  waits for the end of your thought, not a fixed silence), NVIDIA Nemotron 3.5 streaming ASR (40 languages) and
-  Kokoro or Supertonic 3 voices (English, Portuguese, Spanish). Idle it runs only the wake word (~3% of one core,
-  ~190 MB); the speech models load on the wake word while your words are buffered, and unload after ten quiet minutes.
-- **Brain:** a Claude Code session on Haiku 5.5 (or Sonnet 5.5), started at the wake word, with Claude Code's
-  tools, subagents, memory, hooks and auto-mode permission rules. Its voice rules are in `modules/voice/jarvis.md`;
-  its personality in `~/.config/atom-plasma/voice/persona.md` (yours to edit). Its own tools (desktop controls,
-  status, the screen, timers, notes) are served to Claude Code from the agent. Or run it on the Anthropic API
-  instead (Theme → Misc Modules → Runs on).
-- **Big jobs in T3 Code** (when [T3 Code](https://t3.codes) is installed and open): fixes, builds and long research
-  start as T3 Code threads you can watch and carry on there, each a full orchestrator that can bring in other
-  harnesses ("get Gemini and Claude to review this"). It tells you the outcome by voice when a thread finishes, and
-  can check on a running one or pass it more instructions. Off, or without T3 Code: hidden Claude Code subagents.
+Call it by name from anywhere (a game, a film, across the room) and talk to your desktop. It answers out loud, keeps
+listening a few seconds after each answer so a conversation needs the name only once, checks the system (desktop,
+audio, GPU, network, disk, errors, updates), manages windows and monitors via KWin 6, opens apps and YouTube videos,
+controls media/volume/brightness/keyboard RGB/room lights, looks at any screen, sets timers, searches the web, and
+hands heavy coding/research jobs to T3 Code. Other audio ducks while you talk. `Meta+Alt+J` is push-to-talk.
+- **Local speech, on the CPU** (the GPU stays the game's): PipeWire WebRTC echo-cancellation/AGC/noise-suppression
+  (`atom-voice aec`), trained neural wake-word models (LiveKit for "hey Jarvis", or local ONNX training on
+  openWakeWord embeddings for any custom name via `atom-voice train-wake` / `atom-voice enroll`), Silero VAD,
+  Pipecat Smart Turn v3, NVIDIA Parakeet TDT 0.6B v3 offline ASR (25 European languages including EN/ES/PT with
+  SentencePiece hotword biasing, ~0.35 s per utterance on CPU), and Kokoro or Supertonic 3 voices. Idle it runs
+  only the wake word (~2–3% of one core); the speech models load on wake and unload after ten quiet minutes.
+- **Brain:** a Claude Code session on Sonnet 5.5 (or Haiku 5.5), executing multi-step desktop, window, browser,
+  media, and device tasks synchronously via first-party MCP tools (`window_control`, `open_app_or_url`,
+  `youtube_search`, `desktop_input`, `device_control`, `desktop_action`, `look_at_screen`, `check_system`). Its
+  voice rules are in `modules/voice/jarvis.md`; its personality in `~/.config/atom-plasma/voice/persona.md`. Or run
+  it on the Anthropic API instead (Theme → Misc Modules → Runs on).
+- **Big jobs in T3 Code** (when [T3 Code](https://t3.codes) is installed and open): code changes, fixes, builds and
+  long research start as T3 Code threads you can watch and carry on there, each able to orchestrate other harnesses
+  ("get Gemini and Claude to review this"). Off, or without T3 Code: hidden Claude Code subagents.
 - **Needs** Claude Code, signed in (it runs on your plan), or for the API engine an API key:
   `modules/voice/bin/atom-voice key` (stored encrypted with `systemd-creds`). The first start builds its own Python
-  environment and downloads ~1.2 GB of models (pinned by hash). `atom-voice status | ask "…" | say "…" | wake |
-  stop` drive it from a terminal.
+  environment and downloads ~1 GB of models (pinned by hash). `atom-voice status | ask "…" | say "…" | wake | stop |
+  train-wake | enroll | aec | debug-mic` drive it from a terminal.
 
 ---
 

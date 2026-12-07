@@ -116,6 +116,15 @@ class Requests(unittest.TestCase):
         """(real STT output: "Hey Neutrino, open YouTube" came back as "A neutrino open YouTube")"""
         self.assertTrue(verdict("A neutrino open YouTube", "open YouTube").answer)
         self.assertTrue(verdict("Okay hey Neutrino I had a thought", "I had a thought").answer)
+        # (a correction prefixed by "Yeah, a nutrito" must not be dropped)
+        self.assertTrue(verdict(
+            "Yeah, a nutrito no no don't close end browser close focus TV mode and puts end browser on my left monitor",
+            "no no don't close end browser close focus TV mode and puts end browser on my left monitor",
+        ).answer)
+        # Everyday desktop action verbs ("put", "move", "press", "click", "fullscreen") count as commands
+        for heard in ("put Zen browser on my left monitor", "move this window to the TV",
+                      "press play", "fullscreen that video", "mueve el navegador a la tele"):
+            self.assertTrue(verdict(f"Dino {heard}", heard).answer, heard)
 
     def test_a_mention_inside_a_sentence_is_not_a_call(self):
         full = "I was reading about the neutrino detector at CERN"

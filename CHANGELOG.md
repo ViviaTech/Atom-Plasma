@@ -2,6 +2,20 @@
 
 ## Unreleased
 
+**Voice Agent: hearing**
+- A custom name can now have its own trained wake word, made on your machine (`atom-voice train-wake`, or
+  `atom-voice enroll` to add recordings of your own voice). Without one it listens as before.
+- New speech recognition (NVIDIA Parakeet, downloaded once at the next start): faster, and better at English,
+  Spanish and Portuguese, including app names.
+- Echo cancellation and automatic gain for the microphone (`atom-voice aec on`, or turn the module off and on).
+
+**Voice Agent: doing things**
+- Multi-step requests are done right there, with its own tools for windows and screens, apps, YouTube, the
+  keyboard, brightness, keyboard lights and room lights. Sonnet is now the default brain.
+- It no longer drops a request because someone kept talking nearby, or forgets the conversation a minute after a
+  longer task.
+- It answers in one language per reply, and never types into a terminal.
+
 ## 1.2.0 (2026-12-07)
 
 **Atom Desktop**

@@ -34,15 +34,18 @@ _ASK = set("what whats when where who whom whose which why how is are do does di
 _DO = set("open close play pause stop resume mute unmute turn switch set show tell find search look check run start "
           "launch restart kill make create write read remind add remove delete send call take give bring lower raise "
           "increase decrease lock activate deactivate enable disable ask say explain list translate calculate count "
+          "put move press click scroll minimize maximize fullscreen focus go wait hold undo fix help install update "
+          "dim brighten darken skip next previous cancel "
           "abre abrir abra cierra cerrar pon poner reproduce pausa para parar deten silencia quita sube baja busca "
           "buscar muestra muestrame dime dame enciende apaga activa desactiva ejecuta inicia reinicia lanza haz "
-          "crea escribe lee recuerdame anade borra envia llama cambia explica traduce calcula "
+          "crea escribe lee recuerdame anade borra envia llama cambia explica traduce calcula mueve mover pulsa "
+          "presiona clica minimiza maximiza enfoca espera ayuda arregla instala actualiza oscurece aclara cancela "
           "fecha fechar poe toca reproduz tira baixa procura pesquisa mostra diz liga desliga ativa "
-          "desativa executa lanca faz cria escreve lembra adiciona envia muda traduz".split())
+          "desativa executa lanca faz cria escreve lembra adiciona envia muda traduz move mover carrega clica "
+          "minimiza maximiza espera ajuda corrige instala atualiza escurece clareia cancela aumenta diminui volta".split())
 _SOFT = set("please por favor porfa so and then now ok okay well entonces pues ahora vale bueno entao agora "
             "pronto".split()) | text._GREETING | _FILLERS                        # (skipped before the opening word)
-_CALL = _SOFT - {"a", "o", "ao"}                       # (may come before its name when it's called: "Okay, hey, Neutrino";
-#                                                       an article is a noun phrase: "O neutrino é", "El neutrino es")
+_CALL = (_SOFT - {"o", "ao"}) | {"yeah", "yep", "wait"}  # ("a" = STT for "hey"; "o"/"el"/"the" stay noun articles)
 _WISH = re.compile(r"^(i (need|want|would like|d like)|id like|quiero|necesito|quisiera|me gustaria|preciso|quero|"
                    r"gostava|gostaria)\b")
 

@@ -42,7 +42,7 @@ class Manifest(unittest.TestCase):
 
     def test_models_are_pinned(self):
         spec = json.loads((VOICE / "models.json").read_text())
-        for name in ("wake", "vad", "turn", "stt", "kokoro", "supertonic"):
+        for name in ("wake", "oww_mel", "oww_emb", "vad", "turn", "stt", "kokoro", "supertonic"):
             self.assertRegex(spec[name]["sha256"], r"^[0-9a-f]{64}$", name)
             self.assertTrue(spec[name]["url"].startswith("https://"), name)
             self.assertNotIn("/main/", spec[name]["url"], name)          # a fixed revision, not a branch
@@ -301,12 +301,16 @@ class ClaudeCodeBrain(unittest.TestCase):
         self.assertEqual(self.flag(cmd, "--allowedTools"), "mcp__jarvis__*")
         rules = self.flag(cmd, "--append-system-prompt")
         self.assertIn("you are Jarvis", rules)
-        self.assertIn("When you can't tell,\n  English.", rules)
+        self.assertIn("When you can't tell, English.", rules)
         self.assertNotIn("{name}", rules)
         self.assertNotIn("<!--", rules)                       # (persona.md's comment for the user)
         names = {t["name"] for t in self.cc.tool_list()}
-        self.assertEqual(names, {"check_system", "desktop_action", "look_at_screen", "set_timer", "remember",
-                                 "end_conversation"})
+        self.assertEqual(names, {"check_system", "desktop_action", "look_at_screen", "window_control",
+                                 "open_app_or_url", "youtube_search", "desktop_input", "device_control",
+                                 "set_timer", "remember", "end_conversation"})
+        # Default brain (when unset) is Sonnet, not Haiku
+        self.agent.cfg = {k: v for k, v in self.agent.cfg.items() if k != "brain"}
+        self.assertEqual(self.flag(self.brain.command(), "--model"), "sonnet")
 
     def test_t3_jobs(self):
         """With T3 Code, jobs become T3 threads (rules, and permission to run `t3 thread`); without it, subagents."""
@@ -437,7 +441,10 @@ class WakeName(unittest.TestCase):
 
     def test_launcher_fetches_the_spotter_only_for_other_names(self):
         self.assertNotIn("kws", cli.needed_models({"name": "Jarvis", "voice": "supertonic:5"}))
-        self.assertIn("kws", cli.needed_models({"name": "Neutrino", "voice": "supertonic:5"}))
+        other = cli.needed_models({"name": "Neutrino", "voice": "supertonic:5"})
+        self.assertIn("kws", other)
+        self.assertIn("oww_mel", other)
+        self.assertIn("oww_emb", other)
         spec = json.loads((VOICE / "models.json").read_text())["kws"]
         self.assertEqual(len(spec["sha256"]), 64)
 
@@ -787,6 +794,155 @@ class TvFocusTools(unittest.TestCase):
         self.assertIn("4K", off)
         self.assertNotIn("laptop", off)
         self.assertIn("no TV is connected", s({"on": False, "available": False, "tv": None, "others": []}))
+
+
+class ReworkInvariants(unittest.TestCase):
+    """Regression coverage for the voice rework: screen resolution, SentencePiece hotwords,
+    localized fillers, background-work follow-up isolation, and per-turn language pinning."""
+
+    def test_resolve_screen_multilingual_aliases(self):
+        from atomvoice import desktop
+        screens = [
+            {"name": "DP-1", "label": "4K", "model": "ASUS VG27UQ1A", "is_tv": False, "is_laptop": False, "roles": ["left"]},
+            {"name": "DP-3", "label": "1440p", "model": "ASUS VG27AQA1A", "is_tv": False, "is_laptop": False, "roles": ["main"]},
+            {"name": "eDP-2", "label": "Laptop", "model": "Laptop", "is_tv": False, "is_laptop": True, "roles": ["laptop", "right"]},
+            {"name": "HDMI-A-1", "label": "4K TV", "model": "Xiaomi Mi TV", "is_tv": True, "is_laptop": False, "roles": ["tv"]},
+        ]
+        for query, want in (("tv", "HDMI-A-1"), ("tele", "HDMI-A-1"), ("main", "DP-3"), ("principal", "DP-3"),
+                            ("left", "DP-1"), ("esquerda", "DP-1"), ("laptop", "eDP-2"), ("4k", "DP-1"),
+                            ("1440p", "DP-3"), ("HDMI-A-1", "HDMI-A-1")):
+            got = desktop.resolve_screen(screens, query)
+            self.assertEqual(got["name"] if got else None, want, query)
+
+    def test_sentencepiece_hotword_encoding(self):
+        # stdlib-only check without requiring onnxruntime
+        import importlib.util
+        import types
+        with tempfile.TemporaryDirectory() as d:
+            tok = Path(d) / "tokens.txt"
+            tok.write_text("\n".join(["▁Ne 1", "ut 2", "rin 3", "o 4", "▁Ze 5", "n 6", "▁YouTube 7"]) + "\n",
+                           encoding="utf-8")
+            fake_np = types.SimpleNamespace()
+            fake_ort = types.SimpleNamespace()
+            saved = {k: sys.modules.get(k) for k in ("numpy", "onnxruntime", "atomvoice.ears")}
+            try:
+                sys.modules.setdefault("numpy", fake_np)
+                sys.modules.setdefault("onnxruntime", fake_ort)
+                from atomvoice import ears
+                lines = ears.encode_hotwords(["Neutrino", "Zen", "YouTube", "MissingWord"], tok)
+            finally:
+                for k, v in saved.items():
+                    if v is None:
+                        sys.modules.pop(k, None)
+                    else:
+                        sys.modules[k] = v
+            self.assertEqual(lines, ["▁Ne ut rin o", "▁Ze n", "▁YouTube"])
+
+    def test_localized_fillers_and_subagent_end_guard(self):
+        from atomvoice import claude_code
+
+        class FakeAgent:
+            cfg = {"language": "en"}
+            heard_language = "es"
+            want_end = False
+
+        brain = claude_code.CodeBrain(FakeAgent())
+        self.assertEqual(brain._filler("wait"), "Un momento.")
+        self.assertEqual(brain._filler("job"), "En ello.")
+        brain.agent.heard_language = "pt"
+        self.assertEqual(brain._filler("wait"), "Um momento.")
+        self.assertEqual(brain._filler("job"), "Já trato disso.")
+        # Background subagent must not end the active user conversation
+        brain.session = type("S", (), {"tasks": {"sub1"}, "busy": False})()
+        msg = brain._run_tool("end_conversation", {})
+        self.assertIn("ignored", msg)
+        self.assertFalse(brain.agent.want_end)
+
+    def test_no_followup_during_background_work_and_pinned_reply_language(self):
+        import threading
+        import types
+        # Stub audio/onnx dependencies so agent.py imports cleanly in stdlib test env
+        saved = {k: sys.modules.get(k) for k in ("sounddevice", "onnxruntime", "anthropic", "atomvoice.agent")}
+        try:
+            sys.modules.setdefault("sounddevice", types.SimpleNamespace())
+            sys.modules.setdefault("onnxruntime", types.SimpleNamespace())
+            sys.modules.setdefault("anthropic", types.SimpleNamespace())
+            from atomvoice import agent as agent_mod
+            ag = object.__new__(agent_mod.Agent)
+            ag.cfg = {"follow_up": True, "language": "en"}
+            ag.in_conversation = True
+            ag.brain = type("B", (), {"working": lambda self: True})()
+            ended = []
+            captured = []
+            ag.end_conversation = lambda quiet=False: ended.append(quiet)
+            ag.begin_capture = lambda *a, **kw: captured.append((a, kw))
+            ag._after_speaking(False)
+            # Must go quietly idle (no un-gated follow-up mic) while background job runs
+            self.assertEqual(ended, [True])
+            self.assertEqual(captured, [])
+
+            # Per-turn reply language stays pinned across sentences even with short English loanwords
+            ag.heavy = threading.Event()
+            ag.heavy.set()
+            ag.heard_language = "es"
+            ag._reply_lang = None
+            spoken_langs = []
+            ag.mouth = type("M", (), {"say": lambda self, txt, lang=None: spoken_langs.append((txt, lang))})()
+            cancel = threading.Event()
+            ag.speak("Modo TV Focus apagado, ya están todas las pantallas encendidas.", cancel)
+            ag.speak("Zen browser is ready.", cancel)
+            self.assertEqual([lang for _, lang in spoken_langs], ["es", "es"])
+
+            # Neural wake keeps 1.44s preroll + named=True so continuous speech never clips the opening verb,
+            # while hotkey wake uses a short 0.32s preroll without name cutting.
+            ag.load_heavy = lambda: None
+            ag.interrupt = lambda: None
+            ag.cfg = {"duck": False, "chimes": False}
+            ag.brain = type("B", (), {"warm": lambda self: None})()
+            ag.wake = type("W", (), {"is_neural": True})()
+            calls = []
+            ag.begin_capture = lambda *a, **kw: calls.append(kw)
+            ag.wake_up(by_name=False, from_wake=True)
+            ag.wake_up()
+            ag.wake = type("S", (), {"is_neural": False})()
+            ag.wake_up(by_name=True, from_wake=True)
+            self.assertEqual((calls[0]["preroll_s"], calls[0]["named"], calls[0]["by_name"]), (1.44, True, False))
+            self.assertEqual((calls[1]["preroll_s"], calls[1]["named"], calls[1]["by_name"]), (0.32, False, False))
+            self.assertEqual((calls[2]["preroll_s"], calls[2]["named"], calls[2]["by_name"]), (2.0, True, True))
+        finally:
+            for k, v in saved.items():
+                if v is None:
+                    sys.modules.pop(k, None)
+                else:
+                    sys.modules[k] = v
+
+
+class RoomProtocol(unittest.TestCase):
+    """The voice room control speaks the same protocol as qml/Atom/RoomLight.qml (modules/README.md)."""
+
+    def test_requests(self):
+        from atomvoice import desktop
+        lamp, hub = {"kind": "lamp"}, {"kind": "hub"}
+        for driver, action, value, want in (
+                (lamp, "off", "", ("/set", {"power": "off"})),
+                (lamp, "set", "40%", ("/set", {"bright": 40})),
+                (lamp, "set", "#ff0000", ("/set", {"hsv": [0, 100]})),
+                (lamp, "set", "cozy", ("/set", {"scene": "cozy"})),
+                (hub, "on", "", ("/api/strip", {"on": True})),
+                (hub, "dim", "", ("/api/strip", {"bright": 20, "on": True})),
+                (hub, "set", "cozy", None)):
+            self.assertEqual(desktop._room_requests(driver, action, value), want, (driver, action, value))
+
+
+class Guards(unittest.TestCase):
+    def test_no_keys_into_a_terminal(self):
+        from atomvoice import desktop
+        saved = desktop._kwin
+        try:
+            desktop._kwin = lambda *a, **k: {"windows": [{"active": True, "app": "org.kde.konsole"}]}
+            self.assertFalse(json.loads(desktop.desktop_input("type", text="rm -rf x"))["ok"])
+        finally:
+            desktop._kwin = saved
 
 
 if __name__ == "__main__":

@@ -1,12 +1,11 @@
 """The voice agent: one loop hears (wake word, then an utterance), one worker thinks and speaks.
 
-    idle        only the wake word model runs (about 1 ms per 80 ms of sound)
-    capture     after its name ("hey Jarvis", or any other name said on its own) (or Meta+Alt+J, or in a follow-up window, or for a yes/no): speech is
-                transcribed as it comes; the turn ends when the pause rules say the thought is complete
-                (endpoint.py: Smart Turn's verdict, re-scored as the pause grows, and the `pause` setting)
-    busy        Claude is answering; "hey Jarvis" interrupts, and so does talking when barge-in is on. Right
-                after a request ends there's a short grace window: if the user goes on talking before the
-                answer starts, the answer is dropped and the rest is heard and joined to what came before
+    idle        only the wake word model runs (~1-2 ms per 80 ms of sound)
+    capture     after its name (trained neural wake model, Meta+Alt+J, follow-up, or yes/no): audio is buffered
+                with zero STT CPU burn; when endpoint.py's pause rules say the thought is complete, offline
+                Parakeet TDT v3 decodes the whole utterance once (~0.35 s)
+    busy        Claude is answering; its wake word interrupts, and so does talking when barge-in is on. While
+                background jobs run, it stays quietly on wake-word-only idle so ambient talk never aborts work.
 
 After an answer it listens a few more seconds for a reply (follow-up), so a conversation needs the name once.
 Other apps are ducked from the wake until the conversation ends.
@@ -29,12 +28,11 @@ import time
 import numpy as np
 
 from . import config
-from .audio import FRAME, RATE, Ducker, Mic, Speaker, chime, loudness, mic_level, pick_source, source_muted
+from .audio import FRAME, RATE, Ducker, Mic, Speaker, chime, frame_db, loudness, mic_level, pick_source, source_muted
 from .brain import Brain
 from .claude_code import CodeBrain
-from .ears import Spotter, Stt, Turn, Vad, Wake
+from .ears import CustomWake, Spotter, Stt, Turn, Vad, Wake, custom_wake_path
 from .endpoint import VAD_ON, Endpoint
-from .endpoint import preset as pause_preset
 from .guard import judge
 from .jobs import Jobs
 from .mouth import Mouth, Voice, voice_for
@@ -90,12 +88,14 @@ class Agent:
         self.heard = ""
         self.said = ""
         self.heard_language = self.cfg.get("language") or "en"   # what they last spoke: the answers follow it
+        self._reply_lang = None         # pinned per reply so technical loanwords don't flip TTS mid-turn
         self.ep = None                  # capture: the pause rules for this utterance (endpoint.Endpoint)
         self.carry = ""                 # capture: what was heard before a pause that wasn't the end after all
-        self.by_name = False            # capture: the keyword spotter woke it (guard.judge checks those are for it)
+        self.by_name = False            # capture: fallback phone spotter woke it (guard.judge checks those)
         self.seen = ""                  # capture: the raw transcript of the segments before a pause that went on
-        self.turn_seq = 0               # the request the worker may answer (a resumed request supersedes it)
-        self.grace = None               # busy: {"until", "seq", "text", "voiced"} right after a request ended
+        self.peak_db = -90.0            # capture: loudest mic frame dBFS (for logs)
+        self._last_near_log = 0.0       # idle: throttle near-miss wake telemetry
+        self.turn_seq = 0
         self.muted = False
         self.no_key = False
         self.state_out = ""
@@ -166,12 +166,16 @@ class Agent:
         if score >= self.wake.threshold:
             if mode == "busy" and self.speaker.busy() and self._saying_name():
                 return                                  # (it heard itself say its own name)
-            log.info("wake word (%.2f)", score)
+            log.info("wake word (%.2f, mic %.1f dBFS)", score, frame_db(frame))
             self.wake.reset()
-            self.wake_up(by_name=isinstance(self.wake, Spotter))
+            self.wake_up(by_name=not getattr(self.wake, "is_neural", False), from_wake=True)
             return
-        if mode == "busy" and self.grace and self._grace_frame(frame):
-            return
+        raw = getattr(self.wake, "last_raw", 0.0)
+        if mode == "idle" and getattr(self.wake, "is_neural", False) and 0.25 <= raw < self.wake.threshold:
+            now = time.monotonic()
+            if now - self._last_near_log > 3.0:
+                self._last_near_log = now
+                log.info("wake near-miss (%.2f < %.2f, mic %.1f dBFS)", raw, self.wake.threshold, frame_db(frame))
         if mode == "busy" and self.cfg.get("barge_in") and self.speaker.busy():
             if self.vad.prob(frame) >= 0.6:
                 self.barge += 1
@@ -185,10 +189,15 @@ class Agent:
     barge = 0
 
     def _make_wake(self):
-        """"hey Jarvis" has a trained model; any other name is heard on its own by the keyword spotter."""
+        """Trained neural model for Jarvis or any custom name trained via `atom-voice train-wake`;
+        falls back to the phone keyword spotter only for untrained custom names."""
         sensitivity = float(self.cfg.get("wake_threshold") or 0.5)
         if self.name.strip().lower() == "jarvis":
             return Wake(sensitivity)
+        custom = custom_wake_path(self.name)
+        if custom.is_file() and config.model_path("oww_mel").is_file() and config.model_path("oww_emb").is_file():
+            return CustomWake(custom, threshold=sensitivity)
+        log.info("no trained neural wake model at %s (run `atom-voice train-wake` for better accuracy)", custom)
         return Spotter(self.name, sensitivity)
 
     def _saying_name(self):
@@ -196,29 +205,14 @@ class Agent:
         said = " ".join(self.mouth.spoken[-2:]).lower()
         return self.name.lower() in said
 
-    def _grace_frame(self, frame):
-        """Just after a request ended: True when the user went on talking (the request is taken back up)."""
-        g = self.grace
-        if self.n >= g["until"] or self.speaker.busy() or self.mouth.busy():
-            self.grace = None                   # (once it speaks, the mic hears it: no more resuming)
-            return False
-        g["voiced"] = g["voiced"] + 1 if self.vad.prob(frame) >= VAD_ON else 0
-        if g["voiced"] < 2:
-            return False
-        with self.lock:
-            self.grace = None
-            if self.turn_seq != g["seq"] or self.mode != "busy":
-                return False
-            self.turn_seq += 1                  # (the worker drops the request if it hasn't begun on it)
-        log.info("the request went on after the pause: holding the answer")
-        self.interrupt()
-        self.begin_capture("command", ONSET_S, preroll=True, carry=g["text"])
-        return True
-
-    def wake_up(self, by_name=False):
-        """The wake word, Meta+Alt+J or `atom-voice wake`: stop whatever it's doing and listen. by_name = the keyword
-        spotter heard its name (a looser ear than the trained Jarvis model or the hotkey): what follows is checked to
-        be a request for it (guard.judge) before it answers."""
+    def wake_up(self, by_name=False, from_wake=False):
+        """The wake word, Meta+Alt+J or `atom-voice wake`: stop whatever it's doing and listen.
+        Neural wake models (Wake / CustomWake) fire ~0.25-0.4s after the name, so continuous speech
+        ("Neutrino, deactivate TV focus mode") has already started its first verb before the trigger:
+        keep 1.44s preroll with `named=True` so STT cuts cleanly right after the wake name without
+        clipping the opening verb, while keeping `by_name=False` so guard never drops valid requests.
+        The fallback phone spotter fires ~0.7s late (`preroll_s=2.0, by_name=True`). Hotkey/CLI wake
+        has no spoken wake phrase (`preroll_s=0.32, named=False`)."""
         self.load_heavy()
         threading.Thread(target=self.brain.warm, name="warm", daemon=True).start()
         self.interrupt()
@@ -227,11 +221,14 @@ class Agent:
         if self.cfg.get("chimes", True):
             chime(self.speaker, "listen")
         self.in_conversation = True
-        self.grace = None
-        if isinstance(self.wake, Spotter):   # (it hears the name ~0.7 s late: the request may have begun)
-            self.begin_capture("command", ONSET_S, preroll=True, cut=True, preroll_s=2.0, named=True, by_name=by_name)
+        if from_wake and not getattr(self.wake, "is_neural", False) and by_name:
+            self.begin_capture("command", ONSET_S, preroll=True, cut=True, preroll_s=2.0, named=True, by_name=True)
+        elif from_wake:
+            self.begin_capture("command", ONSET_S, preroll=True, skip=_frames(0.16), cut=True,
+                               preroll_s=1.44, named=True, by_name=False)
         else:
-            self.begin_capture("command", ONSET_S, preroll=True, skip=_frames(0.3), cut=True, by_name=by_name)
+            self.begin_capture("command", ONSET_S, preroll=True, skip=_frames(0.16), cut=True,
+                               preroll_s=0.32, named=False, by_name=False)
 
     def new_cancel(self):
         """A fresh cancel flag for the next answer or announcement (an old one stays set, so a stale answer
@@ -263,7 +260,7 @@ class Agent:
         out = {}
 
         def stt():
-            out["stt"] = Stt(language="auto")          # (it hears English, Spanish and Portuguese alike)
+            out["stt"] = Stt(language="auto", hotwords=[self.name])   # (Parakeet-v3 EN/ES/PT + hotwords)
         try:
             th = threading.Thread(target=stt, daemon=True)
             th.start()                                   # (the two load side by side: ~2 s instead of ~3.5)
@@ -321,10 +318,10 @@ class Agent:
         follow = a follow-up after an answer (the state file says how long it waits for a first word)."""
         self.load_heavy()
         with self.lock:
-            self.grace = None
             self.carry = carry
             self.by_name = by_name
             self.seen = ""
+            self.peak_db = -90.0
             if not carry:
                 self.vad.reset()
             pre = np.concatenate(list(self.preroll)[-_frames(preroll_s):]) if preroll and self.preroll else np.zeros(int(RATE * 0.4),
@@ -344,8 +341,8 @@ class Agent:
             self.deadline = self.n + _frames(onset_s)
             self.skip_until = self.n + skip
             self.end_rule = None
-            self.final = None                   # (full, text): the transcript, when it was finished early
-            if named and preroll and not carry:  # (talking right after the name, before the late wake: it's begun)
+            self.final = None                   # (full, text): the transcript, already decoded once
+            if named and preroll and not carry:  # (late phone spotter only: speech may already have begun)
                 tail = list(self.preroll)[-_frames(0.56):]
                 if sum(self.vad.prob(f) >= VAD_ON for f in tail) >= 2:
                     self.started = True
@@ -376,6 +373,8 @@ class Agent:
         p = self.vad.prob(frame)
         if self.n < self.skip_until:
             p = 0.0
+        if p >= VAD_ON:
+            self.peak_db = max(self.peak_db, frame_db(frame))
         self.level = round(mic_level(frame) * min(1.0, p / VAD_ON), 1)   # (speech only, not keys or a fan)
         if not self.started:
             self.voiced = self.voiced + 1 if p >= VAD_ON else 0
@@ -400,36 +399,51 @@ class Agent:
             return
         if not ready:
             return                               # (the STT is still loading: the audio waits in the backlog)
-        if self.purpose == "command" and not self.carry and rule != "max length" and self.n < self.deadline \
-                and not strip_wake(self.stt.partial(self.cut_at, self.name, self.cut_named), self.name):
-            self.started = False                 # only "hey Jarvis" so far: keep waiting for the request
-            self.voiced = 0
+        if self.purpose == "command" and rule != "max length" and not self._decode_or_continue(rule):
             return
-        if self.purpose == "command" and rule != "max length" and ep.needs_words(rule) and self._dangling():
-            return                               # ("open the..." sounded finished: wait the unfinished limit)
         self.end_rule = rule
         self._end_capture()
 
-    def _dangling(self):
-        """Under the lock, a turn about to end: finish the transcript and look at its last word. When it dangles,
-        the words go to `carry` and a fresh stream listens on (True); else they wait in `final` (False)."""
+    def _decode_or_continue(self, rule):
+        """Under the lock, decode once at the pause boundary. Returns False to keep listening when:
+        (a) only the wake phrase was spoken so far and onset time remains, or
+        (b) the transcript ends on a dangling word ('open the', 'y', 'para').
+        Otherwise saves `(full, text)` in `self.final` and returns True to end capture."""
         full = self.stt.finish()
         text = self.stt.text_after(self.cut_at, self.name, self.cut_named) if full and self.cut_at else full
-        if not self.ep.words(strip_wake(text, self.name)):
-            self.final = (full, text)
+        clean = strip_wake(text, self.name)
+        if not self.carry and not clean and self.n < self.deadline:
+            log.info("wake-only pause (%r): waiting for the request", full)
+            self.started = False
+            self.voiced = 0
+            self.ep = None
+            self.cut_at = None
+            self.cut_named = False
+            self.utt = []
+            self.stt.begin(np.zeros(int(RATE * 0.2), np.float32))
+            rem = max(0.5, (self.deadline - self.n) * F)
+            now = time.time()
+            self.waiting = {"since": round(now, 2), "until": round(now + rem, 2), "follow": False}
             return False
-        log.info("heard so far: %r (it ends mid-sentence: listening on)", text)
-        self.seen = f"{self.seen} {full}".strip()         # (the name is in this part only: the guard needs it)
-        self.carry = f"{self.carry} {strip_wake(text, self.name)}".strip()
-        self.cut_at = None
-        self.stt.begin(np.zeros(int(RATE * 0.3), np.float32))
+        if self.ep.needs_words(rule) and self.ep.words(clean):
+            log.info("heard so far: %r (it ends mid-sentence: listening on)", text)
+            self.seen = f"{self.seen} {full}".strip()
+            self.carry = f"{self.carry} {clean}".strip()
+            self.cut_at = None
+            self.cut_named = False
+            self.stt.begin(np.zeros(int(RATE * 0.2), np.float32))
+            return False
+        self.final = (full, text)
         return True
 
     def _end_capture(self):
         with self.lock:
-            # (no speech started before the STT loaded: there's nothing to transcribe)
             if self.final:
                 full, text = self.final
+            elif self.end_rule == "no speech":
+                full, text = "", ""
+                if self.stt:
+                    self.stt._buf = None
             else:
                 full = self.stt.finish() if self._stt_ready() else ""
                 text = self.stt.text_after(self.cut_at, self.name, self.cut_named) if full and self.cut_at else full
@@ -464,24 +478,24 @@ class Agent:
         with self.lock:
             self.turn_seq += 1
             seq = self.turn_seq
-            grace = pause_preset(self.cfg.get("pause"))["grace"]
-            self.grace = {"until": self.n + _frames(grace), "seq": seq, "text": heard, "voiced": 0}
         self.inbox.put(("utterance", heard, None, seq))
         self._set_state()
 
     def _log_turn(self, purpose, heard, carry):
-        """One line per utterance: which rule ended it, after what pause, what Smart Turn said, and its length."""
+        """One line per utterance: which rule ended it, pause, Smart Turn, STT time and mic peak."""
         ep, self.ep = self.ep, None
         rule = self.end_rule or "stopped"
+        stt_dt = getattr(self.stt, "last_dt", 0.0) if self.stt else 0.0
         if ep is None:
-            log.info("turn (%s): ended by %s; request %d words, %.1fs of audio", purpose, rule, len(heard.split()),
-                     len(self.utt) * F)
+            log.info("turn (%s): ended by %s; request %d words, %.1fs audio, stt %.2fs, peak %.1f dBFS",
+                     purpose, rule, len(heard.split()), len(self.utt) * F, stt_dt, self.peak_db)
             return
         score = "-" if ep.score is None else f"{ep.score:.2f}"
         log.info("turn (%s, %s pauses): ended by %s after a %.2fs pause; smart turn %s (all %s)%s; pauses talked "
-                 "through: %d; request %d words, %d chars, %.1fs of audio%s", purpose, ep.name, rule, ep.pause,
-                 score, ep.scores, ", ends on a dangling word" if ep.dangling else "", ep.resumes,
-                 len(heard.split()), len(heard), len(self.utt) * F,
+                 "through: %d; request %d words, %d chars, %.1fs audio, stt %.2fs, peak %.1f dBFS%s",
+                 purpose, ep.name, rule, ep.pause, score, ep.scores,
+                 ", ends on a dangling word" if ep.dangling else "", ep.resumes,
+                 len(heard.split()), len(heard), len(self.utt) * F, stt_dt, self.peak_db,
                  f"; joined to the {len(carry.split())} words before a pause" if carry else "")
 
     def end_conversation(self, quiet=False):
@@ -504,7 +518,9 @@ class Agent:
         if not self.heavy.is_set():
             self.load_heavy()                    # (an announcement after a quiet spell: the mouth waits for it)
         self.said = text
-        self.mouth.say(text, guess_language(text, self.heard_language))   # (it answers in the language it heard)
+        if self._reply_lang is None:
+            self._reply_lang = guess_language(text, self.heard_language)
+        self.mouth.say(text, self._reply_lang)   # (pinned per turn: loanwords never flip accents mid-reply)
 
     def _worker(self):
         while True:
@@ -536,6 +552,7 @@ class Agent:
             cancel = self.new_cancel()
             self.mode = "busy"
         self.mouth.spoken = []
+        self._reply_lang = None
         self._set_state()
         if self.no_key:
             self._check_key()
@@ -555,6 +572,11 @@ class Agent:
         if end or not self.cfg.get("follow_up", True) or not self.in_conversation:
             self.end_conversation()
             return
+        if self.brain.working():
+            # Background work is still running: wait quietly on wake-word-only idle so ambient room chatter
+            # never triggers an unintended follow-up turn that cancels the running task.
+            self.end_conversation(quiet=True)
+            return
         time.sleep(0.2)                         # (the tail of its own voice)
         self.mic.drain()
         self.begin_capture("command", FOLLOW_UP_S, follow=True)
@@ -567,6 +589,7 @@ class Agent:
         if idle and self.cfg.get("duck", True):
             self.ducker.duck()
         self.mouth.spoken = []
+        self._reply_lang = None
         self.speak(text, cancel)
         self.mouth.wait()
         if idle:
@@ -579,6 +602,7 @@ class Agent:
         """Claude Code spoke up by itself (a background subagent finished): say it, then listen for a reply."""
         cancel = self.new_cancel()
         self.mouth.spoken = []
+        self._reply_lang = None
         with self.lock:
             was_idle = self.mode == "idle"
 
@@ -723,13 +747,14 @@ class Agent:
             threading.Thread(target=self._swap_voice, daemon=True).start()
         name = str(self.cfg.get("name") or "Jarvis")
         if (name, self.cfg.get("wake_threshold")) != (self.name, old.get("wake_threshold")):
-            if name.strip().lower() != "jarvis" and not (config.model_path("kws") / ".ok").exists():
+            has_custom = custom_wake_path(name).is_file() and config.model_path("oww_mel").is_file() and config.model_path("oww_emb").is_file()
+            if name.strip().lower() != "jarvis" and not has_custom and not (config.model_path("kws") / ".ok").exists():
                 log.info("the name %r needs the keyword spotter's model: restarting to download it", name)
                 os._exit(75)
             self.name = name
             self.jobs.name = name
             self.wake = self._make_wake()
-            log.info("now answering to %r", name)
+            log.info("now answering to %r (%s)", name, type(self.wake).__name__)
         if old.get("engine") != self.cfg.get("engine"):
             brain, self.brain = self.brain, self._make_brain()
             threading.Thread(target=brain.close, daemon=True).start()
@@ -761,9 +786,9 @@ class Agent:
         state = {"idle": "idle", "capture": "listening",
                  "busy": "speaking" if self.speaker.busy() else "thinking"}[mode]
         doc = {"state": state, "mic": self.mic.source or extra.get("mic", "none"), "muted": self.muted,
-               "no_key": self.no_key, "engine": self.brain.engine, "models": "loaded" if self.heavy.is_set() else
-               "loading" if self.loading else "unloaded", "heard": self.heard, "said": self.said,
-               "jobs": self.jobs.summary(),
+               "no_key": self.no_key, "engine": self.brain.engine, "wake": type(self.wake).__name__,
+               "models": "loaded" if self.heavy.is_set() else "loading" if self.loading else "unloaded",
+               "heard": self.heard, "said": self.said, "jobs": self.jobs.summary(),
                "speech": self.speech if state == "speaking" else None,
                "level": self.level if state == "listening" else 0.0,
                "waiting": self.waiting if state == "listening" else None,
@@ -826,6 +851,11 @@ class Agent:
                     self.in_conversation = True
                     self.inbox.put(("utterance", str(req.get("text", "")), reply))
                     out = {"said": reply.get(timeout=110)}
+                elif cmd == "reload_wake":
+                    with self.lock:
+                        self.wake = self._make_wake()
+                    out = {"ok": True, "neural": getattr(self.wake, "is_neural", False),
+                           "wake": type(self.wake).__name__}
                 elif cmd == "status":
                     out = self._set_state()
                 else:

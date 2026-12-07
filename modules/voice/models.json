@@ -12,6 +12,18 @@
     "dir": "sherpa-onnx-kws-zipformer-zh-en-3M-2025-12-20",
     "license": "Apache-2.0"
   },
+  "oww_mel": {
+    "url": "https://github.com/dscripka/openWakeWord/releases/download/v0.5.1/melspectrogram.onnx",
+    "sha256": "ba2b0e0f8b7b875369a2c89cb13360ff53bac436f2895cced9f479fa65eb176f",
+    "file": "melspectrogram.onnx",
+    "license": "Apache-2.0"
+  },
+  "oww_emb": {
+    "url": "https://github.com/dscripka/openWakeWord/releases/download/v0.5.1/embedding_model.onnx",
+    "sha256": "70d164290c1d095d1d4ee149bc5e00543250a7316b59f31d056cff7bd3075c1f",
+    "file": "embedding_model.onnx",
+    "license": "Apache-2.0"
+  },
   "vad": {
     "url": "https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/silero_vad.onnx",
     "sha256": "9e2449e1087496d8d4caba907f23e0bd3f78d91fa552479bb9c23ac09cbb1fd6",
@@ -25,10 +37,10 @@
     "license": "BSD-2-Clause"
   },
   "stt": {
-    "url": "https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/sherpa-onnx-nemotron-3.5-asr-streaming-0.6b-320ms-int8-2026-06-11.tar.bz2",
-    "sha256": "5f311142337a5c161e92d49f7a3009d8607d3836f39d610bff5307c74d1d2c53",
-    "dir": "sherpa-onnx-nemotron-3.5-asr-streaming-0.6b-320ms-int8-2026-06-11",
-    "license": "OpenMDW-1.1"
+    "url": "https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/sherpa-onnx-nemo-parakeet-tdt-0.6b-v3-int8.tar.bz2",
+    "sha256": "1495e91b59d7fc53ddca91f3431758ec99f8fa253fdb0e1e851be0f72b14b0f9",
+    "dir": "sherpa-onnx-nemo-parakeet-tdt-0.6b-v3-int8",
+    "license": "CC-BY-4.0"
   },
   "kokoro": {
     "url": "https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/kokoro-multi-lang-v1_0.tar.bz2",

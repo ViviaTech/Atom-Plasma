@@ -40,12 +40,18 @@ EFFORT = "medium"
 STALE_S = 6 * 60                       # quiet time before a conversation's session closes
 TERMINAL = {"completed", "failed", "stopped", "killed"}
 TURN_LIMIT_S = 15 * 60
-SLOW_S = 4.0                           # a tool starting this long into a silent turn: say "One moment." first
-QUICK_TOOLS = {f"mcp__{SERVER}__{t}" for t in ("desktop_action", "set_timer", "remember", "end_conversation")}
-# in front of every turn: the rules small models most often drop deep into a session
-REMINDER = ("voice: talk like yourself out loud, warm and natural, usually one sentence, no offers or paths; finding "
-            "or running things that exist = \"One moment.\" and a background haiku subagent; jobs (making, changing, "
-            "fixing, other agents like Gemini) = ask Sonnet or Opus unless named, then {jobs}")
+BLOATED = 150_000                      # a conversation this big isn't kept around for long
+SLOW_S = 3.5                           # a tool starting this long into a silent turn: say "One moment." first
+QUICK_TOOLS = {f"mcp__{SERVER}__{t}" for t in (
+    "desktop_action", "window_control", "desktop_input", "device_control", "set_timer", "remember", "end_conversation"
+)}
+_FILLER_WAIT = {"en": "One moment.", "es": "Un momento.", "pt": "Um momento."}
+_FILLER_JOB = {"en": "On it.", "es": "En ello.", "pt": "Já trato disso."}
+# in front of every turn: concise rules the model keeps top-of-mind
+REMINDER = ("voice: reply out loud in the user's language, warm and natural, usually one sentence, no paths or offers; "
+            "do desktop/window/browser/media/device multi-step tasks yourself right here with mcp__jarvis__* tools "
+            "(skip AGENTS.md for desktop use, verify every step); heavy coding/debugging/research jobs = ask Sonnet "
+            "or Opus unless named, then {jobs}")
 T3_HOME = Path(os.environ.get("T3CODE_HOME") or config.HOME / ".t3")
 T3_MODELS = ["claude-opus-5-5", "claude-sonnet-5-5", "claude-fable-5-2", "claude-haiku-5-5"]   # (if T3's can't be read)
 
@@ -114,8 +120,49 @@ def tool_list():
                                              "your question about it"}},
               ["action", "user_asked"]),
         _tool("look_at_screen",
-              "A screenshot of the monitor the user is on. Use when they mention something on screen.",
-              {"question": {"type": "string", "description": "what to look for"}}, ["question"]),
+              "A screenshot of the active monitor, all monitors, or a named monitor ('tv', 'main', 'left', 'laptop'). "
+              "Use when they mention something on screen or to verify playback/fullscreen.",
+              {"question": {"type": "string", "description": "what to look for"},
+               "screen": {"type": "string", "description": "optional monitor: '', 'tv', 'main', 'left', 'laptop', 'all'"}},
+              ["question"]),
+        _tool("window_control",
+              "Inspect or control desktop windows via KWin 6: list (active screens + windows), focus, move (to a named "
+              "screen like 'tv', 'main', 'left', 'laptop', '4k', '1440p'), fullscreen, unfullscreen, maximize, "
+              "minimize, close.",
+              {"action": {"type": "string",
+                          "enum": ["list", "focus", "move", "fullscreen", "unfullscreen", "maximize", "minimize", "close"]},
+               "match": {"type": "string", "description": "substring of app class or window title ('zen', 'youtube')"},
+               "window_id": {"type": "string", "description": "exact KWin internalId from list, if known"},
+               "screen": {"type": "string", "description": "target screen for move: 'tv', 'main', 'left', 'laptop', etc."}},
+              ["action"]),
+        _tool("open_app_or_url",
+              "Open a URL in Zen browser or launch a desktop app, optionally placing and focusing it on a named screen "
+              "('tv', 'main', 'left', 'laptop').",
+              {"target": {"type": "string", "description": "URL (https://...) or app name ('zen', 'spotify', 'terminal')"},
+               "screen": {"type": "string", "description": "optional target screen ('tv', 'main', 'left', 'laptop')"},
+               "new_window": {"type": "boolean", "description": "open URL in a new window instead of a tab"}},
+              ["target"]),
+        _tool("youtube_search",
+              "Search YouTube and return top results with exact title, channel, duration and watch URL so you can "
+              "pick the right official video before opening it.",
+              {"query": {"type": "string"},
+               "limit": {"type": "integer", "description": "number of results (default 6)"}},
+              ["query"]),
+        _tool("desktop_input",
+              "Send fast keyboard keys/shortcuts ('f' for YouTube fullscreen, 'k' or 'space' for play/pause, 'ctrl+w' "
+              "to close a tab, 'ctrl+l', 'return') or type text into the focused window.",
+              {"action": {"type": "string", "enum": ["key", "type"]},
+               "keys": {"type": "string", "description": "space-separated key steps for action='key', e.g. 'f' or 'ctrl+w'"},
+               "text": {"type": "string", "description": "literal text for action='type'"}},
+              ["action"]),
+        _tool("device_control",
+              "Control display brightness (laptop + external DDC monitors), keyboard RGB ('laptop', 'razer', 'all'), "
+              "QuadCast mic LED ('off', 'dim', or hex), or Atom room lights.",
+              {"target": {"type": "string", "enum": ["brightness", "keyboard_lights", "mic_light", "room"]},
+               "action": {"type": "string", "enum": ["status", "on", "off", "set", "dim", "auto"]},
+               "value": {"type": "string", "description": "percentage 0..100, 'min'/'max', #RRGGBB color, or scene name"},
+               "device": {"type": "string", "description": "optional device: 'all', 'laptop', 'razer', display number, or room label"}},
+              ["target", "action"]),
         _tool("set_timer", "Speak a reminder after a delay (\"take the pizza out\" in 20 minutes).",
               {"minutes": {"type": "number"}, "label": {"type": "string"}}, ["minutes", "label"]),
         _tool("remember",
@@ -143,6 +190,7 @@ class Session:
         self.in_turn = False
         self.tasks = set()                # background subagents still running
         self.last = time.monotonic()
+        self.context = 0                  # tokens in the last request: how big the conversation is
         self.n = 0
         self.err = []
         self.proc = subprocess.Popen(cmd, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
@@ -156,7 +204,8 @@ class Session:
     def stale(self):
         with self.lock:
             idle = not (self.busy or self.in_turn or self.tasks)
-        return idle and time.monotonic() - self.last > STALE_S
+            bloated = self.context > BLOATED
+        return idle and (time.monotonic() - self.last > STALE_S or (bloated and time.monotonic() - self.last > 90))
 
     def _write(self, obj):
         try:
@@ -326,7 +375,7 @@ class CodeBrain:
     def command(self):
         cfg = self.agent.cfg
         name = str(cfg.get("name") or "Jarvis")
-        model = cfg.get("brain") if cfg.get("brain") in ("haiku", "sonnet", "opus") else "haiku"
+        model = cfg.get("brain") if cfg.get("brain") in ("haiku", "sonnet", "opus") else "sonnet"
         t3 = self.t3()
         cmd = [claude_path() or "claude", "-p", "--input-format", "stream-json", "--output-format", "stream-json",
                "--verbose", "--include-partial-messages", "--replay-user-messages",
@@ -379,7 +428,7 @@ class CodeBrain:
                 raise Trouble(self.missing, "the claude command isn't installed")
             self.session = Session(self.command(), self._unprompted, self._tool, self.permission)
             self.cut_off = ""
-            log.info("new conversation (Claude Code, %s)", self.agent.cfg.get("brain") or "haiku")
+            log.info("new conversation (Claude Code, %s)", self.agent.cfg.get("brain") or "sonnet")
             return self.session
 
     def reset(self):
@@ -397,7 +446,7 @@ class CodeBrain:
             if s and not in_conversation and (s.stale() or not s.alive()):
                 self.session = None
                 threading.Thread(target=s.close, daemon=True).start()
-                log.info("Claude Code session closed after %d quiet minutes", STALE_S // 60)
+                log.info("Claude Code session closed after a quiet spell (%d tokens)", s.context)
 
     def working(self):
         """True while a subagent runs (an answer is still coming)."""
@@ -515,17 +564,21 @@ class CodeBrain:
                     slow = block.get("name") in ("Agent", "Task") or (
                         time.monotonic() - start > SLOW_S and block.get("name") not in QUICK_TOOLS)
                     if block.get("type") == "tool_use" and slow:
-                        say("One moment.")       # (a subagent, or a turn that's taking a while: they know it heard)
+                        say(self._filler("wait"))    # (a subagent, or a turn that's taking a while: they know it heard)
                 elif e.get("type") in ("content_block_stop", "message_stop"):
                     for sentence in split.flush():
                         say(sentence)
             elif t == "assistant":
+                u = (m.get("message") or {}).get("usage") or {}
+                if u:            # (per request; the turn's `result` adds up every request, which says nothing here)
+                    s.context = sum(int(u.get(k) or 0) for k in
+                                    ("input_tokens", "cache_read_input_tokens", "cache_creation_input_tokens"))
                 for b in (m.get("message") or {}).get("content") or []:
                     if b.get("type") == "tool_use":
                         args = b.get("input") or {}
                         log.info("tool %s %s", b.get("name"), json.dumps(args)[:200])
                         if args.get("run_in_background") and not self.spoken_this_turn:
-                            say("On it." if " thread " in str(args.get("command")) else "One moment.")
+                            say(self._filler("job" if " thread " in str(args.get("command")) else "wait"))
                         if args.get("run_in_background") or (b.get("name") == f"mcp__{SERVER}__end_conversation"
                                                              and spoke):
                             quiet = True     # (after "Canberra." + end_conversation, no second "Canberra.")
@@ -542,6 +595,11 @@ class CodeBrain:
                 if seen and not s.pending():
                     return spoke
         return spoke
+
+    def _filler(self, kind):
+        lang = getattr(self.agent, "heard_language", None) or self.agent.cfg.get("language") or "en"
+        table = _FILLER_JOB if kind == "job" else _FILLER_WAIT
+        return table.get(lang, table["en"])
 
     def _say(self, text, cancel):
         same = text.strip(" .!").lower() == self.last_said.strip(" .!").lower()
@@ -585,8 +643,27 @@ class CodeBrain:
                         "user_asked true if they say yes.")
             return fn()
         if name == "look_at_screen":
-            return [{"type": "image", "data": tools.look_at_screen(), "mimeType": "image/jpeg"},
+            return [{"type": "image", "data": tools.look_at_screen(str(a.get("screen") or "")), "mimeType": "image/jpeg"},
                     {"type": "text", "text": f"The user's screen. Look for: {a.get('question', '')}"}]
+        if name == "window_control":
+            from . import desktop
+            return desktop.window_control(str(a.get("action") or ""), str(a.get("match") or ""),
+                                          str(a.get("window_id") or ""), str(a.get("screen") or ""))
+        if name == "open_app_or_url":
+            from . import desktop
+            return desktop.open_app_or_url(str(a.get("target") or ""), str(a.get("screen") or ""),
+                                           bool(a.get("new_window")))
+        if name == "youtube_search":
+            from . import desktop
+            return desktop.youtube_search(str(a.get("query") or ""), int(a.get("limit") or 6))
+        if name == "desktop_input":
+            from . import desktop
+            return desktop.desktop_input(str(a.get("action") or ""), str(a.get("keys") or ""),
+                                         str(a.get("text") or ""))
+        if name == "device_control":
+            from . import desktop
+            return desktop.device_control(str(a.get("target") or ""), str(a.get("action") or ""),
+                                          str(a.get("value") or ""), str(a.get("device") or ""))
         if name == "set_timer":
             minutes = float(a.get("minutes") or 0)
             if not 0 < minutes <= 24 * 60:
@@ -600,6 +677,8 @@ class CodeBrain:
             config.remember(fact)
             return "saved"
         if name == "end_conversation":
+            if self.session and self.session.tasks and not self.session.busy:
+                return "ignored: background subagent cannot end the main conversation"
             ag.want_end = True
             return "ok: say nothing more"
         raise ValueError(f"unknown tool {name}")

@@ -61,11 +61,11 @@
       "key": "brain",
       "label": "Brain",
       "type": "choice",
-      "default": "haiku",
-      "desc": "The model that talks with you. Haiku answers fastest; Sonnet thinks harder. Big jobs run on the model you name.",
+      "default": "sonnet",
+      "desc": "The model that talks with you and runs multi-step desktop actions. Sonnet handles complex requests reliably; Haiku is lighter and cheaper. Big coding jobs run on the model you name.",
       "options": [
-        {"value": "haiku", "label": "Haiku 5.5 · fast"},
-        {"value": "sonnet", "label": "Sonnet 5.5 · smarter"}
+        {"value": "sonnet", "label": "Sonnet 5.5 · smarter"},
+        {"value": "haiku", "label": "Haiku 5.5 · fast"}
       ]
     },
     {

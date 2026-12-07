@@ -22,6 +22,7 @@ log = logging.getLogger("atomvoice.audio")
 RATE = 16000
 FRAME = 1280                    # 80 ms: what the wake word model steps on
 APP_NAME = "Atom Voice"
+AEC_SOURCE = "atom_voice_mic"   # PipeWire WebRTC echo-cancel + AGC + NS virtual source
 os.environ.setdefault("PULSE_PROP", f"application.name='{APP_NAME}' application.icon_name=audio-input-microphone")
 
 
@@ -31,22 +32,40 @@ def _pactl_json(*args):
 
 
 def pick_source(want=""):
-    """The PipeWire source to listen on: the first whose name or description holds `want`, else the default.
-    None when that is a Bluetooth headset (see the module doc)."""
+    """The PipeWire source to listen on: the first whose name or description holds `want`, else our WebRTC
+    echo-cancelled virtual mic (`atom_voice_mic`) when installed and the physical default isn't a Bluetooth
+    headset, else the physical default. None when that is a Bluetooth headset (see the module doc)."""
+    sources = _pactl_json("list", "sources")
     if want:
-        for s in _pactl_json("list", "sources"):
+        for s in sources:
             name, desc = s.get("name", ""), s.get("description", "")
             if ".monitor" not in name and (want.lower() in name.lower() or want.lower() in desc.lower()):
                 return None if name.startswith("bluez_") else name
         log.warning("no source matches %r; using the default", want)
     r = subprocess.run(["pactl", "get-default-source"], capture_output=True, text=True, timeout=5)
-    name = r.stdout.strip()
-    return None if (not name or name.startswith("bluez_")) else name
+    default = r.stdout.strip()
+    if not default or default.startswith("bluez_"):
+        return None
+    if any(s.get("name") == AEC_SOURCE for s in sources):
+        return AEC_SOURCE
+    return default
 
 
 def source_muted(name):
     r = subprocess.run(["pactl", "get-source-mute", name], capture_output=True, text=True, timeout=5)
-    return r.stdout.strip().endswith("yes")
+    if r.stdout.strip().endswith("yes"):
+        return True
+    if name == AEC_SOURCE:                          # (also honor hardware mute on the physical mic behind AEC)
+        r2 = subprocess.run(["pactl", "get-source-mute", "@DEFAULT_SOURCE@"], capture_output=True, text=True, timeout=5)
+        return r2.stdout.strip().endswith("yes")
+    return False
+
+
+def frame_db(frame):
+    """RMS loudness of one float32 audio frame in dBFS (-90..0)."""
+    x = np.asarray(frame, np.float32)
+    rms = float(np.sqrt(np.mean(x * x))) if len(x) else 0.0
+    return round(20.0 * float(np.log10(max(rms, 1e-9))), 1)
 
 
 class Mic:

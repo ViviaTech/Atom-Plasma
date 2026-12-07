@@ -13,8 +13,18 @@ def main():
         raise SystemExit("usage: python -m atomvoice run (normally started by bin/atom-voice)")
     signal.signal(signal.SIGTERM, lambda *_: sys.exit(0))
     from .agent import Agent
+    ag = None
     try:
-        Agent().run()
+        ag = Agent()
+        ag.run()
+    except SystemExit:
+        if ag is not None:
+            try:
+                ag.mic.stop()
+                ag.brain.reset()
+            except Exception:
+                pass
+        raise
     except Exception:
         # leave at once: a normal interpreter exit while the audio and ONNX threads still run native code can
         # corrupt the heap and dump core; systemd restarts the agent

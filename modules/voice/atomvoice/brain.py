@@ -1,4 +1,4 @@
-"""The conversation: Claude (Haiku 5.5 by default) with the voice agent's tools, streamed so the first sentence
+"""The conversation: Claude (Sonnet 5.5 by default) with the voice agent's tools, streamed so the first sentence
 is spoken while the rest is still being written.
 
 The history is append-only within a conversation (the model's thinking blocks stay valid and the prompt cache
@@ -163,7 +163,7 @@ class Brain:
             self.interrupted = ""
         self.messages.append({"role": "user", "content": [{"type": "text", "text": f"{head}\n{text}"}]})
         cfg = self.agent.cfg
-        model = config.MODELS_IDS.get(cfg.get("brain"), "claude-haiku-5-5")
+        model = config.MODELS_IDS.get(cfg.get("brain"), "claude-sonnet-5-5")
         tool_defs = tools.definitions(bool(cfg.get("web_search", True)))
         for _ in range(8):                            # tool rounds per exchange
             split = Splitter()
@@ -248,9 +248,28 @@ class Brain:
                 return "the user said no; nothing done"
             return fn()
         if name == "look_at_screen":
-            data = tools.look_at_screen()
+            data = tools.look_at_screen(str(a.get("screen") or ""))
             return [{"type": "image", "source": {"type": "base64", "media_type": "image/jpeg", "data": data}},
                     {"type": "text", "text": f"The user's screen. Look for: {a.get('question', '')}"}]
+        if name == "window_control":
+            from . import desktop
+            return desktop.window_control(str(a.get("action") or ""), str(a.get("match") or ""),
+                                          str(a.get("window_id") or ""), str(a.get("screen") or ""))
+        if name == "open_app_or_url":
+            from . import desktop
+            return desktop.open_app_or_url(str(a.get("target") or ""), str(a.get("screen") or ""),
+                                           bool(a.get("new_window")))
+        if name == "youtube_search":
+            from . import desktop
+            return desktop.youtube_search(str(a.get("query") or ""), int(a.get("limit") or 6))
+        if name == "desktop_input":
+            from . import desktop
+            return desktop.desktop_input(str(a.get("action") or ""), str(a.get("keys") or ""),
+                                         str(a.get("text") or ""))
+        if name == "device_control":
+            from . import desktop
+            return desktop.device_control(str(a.get("target") or ""), str(a.get("action") or ""),
+                                          str(a.get("value") or ""), str(a.get("device") or ""))
         if name == "delegate":
             title, task = need("title"), need("task")
             size = "job" if a.get("size") == "job" else "quick"
