@@ -1,0 +1,6 @@
+module org.kde.kirigami.forms.private.atom
+Form 2.0 Form.qml
+FormGroup 2.0 FormGroup.qml
+FormEntry 2.0 FormEntry.qml
+FormAction 2.0 FormAction.qml
+FormSeparator 2.0 FormSeparator.qml

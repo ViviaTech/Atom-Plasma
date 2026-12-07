@@ -1,0 +1,4 @@
+module AtomParts
+Glass 1.0 Glass.qml
+AtomHeading 1.0 AtomHeading.qml
+AtomLabel 1.0 AtomLabel.qml

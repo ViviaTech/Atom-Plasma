@@ -1,0 +1,55 @@
+#!/bin/sh
+# User-level PATH stand-in for KDE's System Settings (`~/.local/bin/systemsettings`).
+# Launches Atom Settings for normal invocations and single KCM ids, and falls back to KDE's own
+# `/usr/bin/systemsettings` on `--kde`, missing binary, or unknown arguments.
+set -eu
+
+ATOM_BIN="${ATOM_SETTINGS_BIN:-$HOME/.local/bin/atom-settings}"
+KDE_BIN="${KDE_SYSTEMSETTINGS_BIN:-/usr/bin/systemsettings}"
+
+if [ ! -x "$ATOM_BIN" ]; then
+    exec "$KDE_BIN" "$@"
+fi
+
+# Explicit escape hatch: `systemsettings --kde [...]` opens KDE's real System Settings.
+if [ "${1:-}" = "--kde" ]; then
+    shift
+    exec "$KDE_BIN" "$@"
+fi
+
+# No arguments: open Atom Settings on Home.
+if [ "$#" -eq 0 ]; then
+    exec "$ATOM_BIN"
+fi
+
+# Validate arguments: allow at most one positional KCM id and known Atom Settings flags.
+pos=0
+expect_val=0
+for arg in "$@"; do
+    if [ "$expect_val" -eq 1 ]; then
+        expect_val=0
+        continue
+    fi
+    case "$arg" in
+        --group|--search|--width|--height|--grab|--grab-ms)
+            expect_val=1
+            ;;
+        --no-skin)
+            ;;
+        -*)
+            exec "$KDE_BIN" "$@"
+            ;;
+        *)
+            pos=$((pos + 1))
+            if [ "$pos" -gt 1 ]; then
+                exec "$KDE_BIN" "$@"
+            fi
+            ;;
+    esac
+done
+
+if [ "$expect_val" -eq 1 ]; then
+    exec "$KDE_BIN" "$@"
+fi
+
+exec "$ATOM_BIN" "$@"
