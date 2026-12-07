@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 1.2.1 (2026-12-07)
+
 **Voice Agent: hearing**
 - A custom name can now have its own trained wake word, made on your machine (`atom-voice train-wake`, or
   `atom-voice enroll` to add recordings of your own voice). Without one it listens as before.
