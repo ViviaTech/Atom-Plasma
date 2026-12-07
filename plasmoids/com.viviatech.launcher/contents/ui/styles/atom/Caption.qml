@@ -1,6 +1,5 @@
 import QtQuick
 import QtQuick.Effects
-import Atom.Native
 import Rice
 
 // Atom's caption, left of the atom, centred on it: where you are ("Pinned  3 of 10"), the name in Hubot Sans (at
