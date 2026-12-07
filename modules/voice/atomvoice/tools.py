@@ -3,6 +3,7 @@ notes it keeps, timers. Every command here is fixed: the model picks from enums 
 line. Anything bigger goes to Claude Code (jobs.py)."""
 import base64
 import io
+import json
 import logging
 import re
 import subprocess
@@ -44,7 +45,7 @@ AREAS = {
          "journalctl --user -u plasma-plasmashell.service --since -15min -p warning --no-pager -q | tail -25"),
         ("kwin errors, last 15 min",
          "journalctl --user --since -15min -p err --no-pager -q _COMM=kwin_wayland | tail -15"),
-        ("atom plasma doctor", f"python3 {RICE} doctor 2>&1 | grep -v '^ok' | tail -20"),
+        ("atom desktop doctor", f"python3 {RICE} doctor 2>&1 | grep -v '^ok' | tail -20"),
     ],
     "audio": [
         ("default output", "pactl get-default-sink"),
@@ -118,8 +119,49 @@ def _restart_shell():
     return f"restart issued{': ' + out if out else ''}; plasmashell is now {state}"
 
 
+TV_FOCUS = Path.home() / ".config/plasma-rice/bin/tv-focus.py"
+
+
+def _tv_focus_summary(d):
+    """tv-focus's JSON as one line the model can say."""
+    tv = d.get("tv") or {}
+    tv_name = tv.get("label") or tv.get("name") or tv.get("connector") or "the TV"
+    if d.get("on"):
+        line = f"TV focus mode is ON: only {tv_name} is lit; the other screens (laptop panel included) are dark"
+        if d.get("windows_saved"):
+            line += f", {d['windows_saved']} windows tucked away"
+        return line + ". tv_focus_off brings everything back."
+    others = ", ".join(o.get("label") or o.get("connector") or "?" for o in d.get("others") or [] if o.get("enabled"))
+    if not d.get("available"):
+        return f"TV focus mode is off, and no TV is connected (screens on: {others or 'none'})."
+    return f"TV focus mode is off; {tv_name} is connected and ready (screens on: {others or 'none'})."
+
+
+def _tv_focus(cmd):
+    """Run `tv-focus.py status|on|off` (fixed, no options) and summarize its answer."""
+    try:
+        r = subprocess.run([str(TV_FOCUS), cmd], capture_output=True, text=True, timeout=30)
+    except subprocess.TimeoutExpired:
+        return f"tv-focus {cmd} timed out"
+    except OSError as e:
+        return f"tv-focus {cmd} failed: {e}"
+    if r.returncode != 0:
+        why = (r.stderr or r.stdout).strip().splitlines()
+        return f"tv-focus {cmd} failed: {why[0] if why else f'exit {r.returncode}'}"
+    try:
+        return _tv_focus_summary(json.loads(r.stdout))
+    except (ValueError, AttributeError):
+        return r.stdout.strip()[-1500:] or f"tv-focus {cmd} done"
+
+
 ACTIONS = {
     "restart_shell": ("restart the desktop shell (plasmashell)", _restart_shell, True),
+    "tv_focus_status": ("tell whether TV focus mode is on and whether a TV is connected",
+                        lambda: _tv_focus("status"), False),
+    "tv_focus_on": ("turn on TV focus mode (only the TV stays on; the laptop and desk screens go dark)",
+                    lambda: _tv_focus("on"), True),
+    "tv_focus_off": ("turn off TV focus mode and bring the other screens and windows back",
+                     lambda: _tv_focus("off"), False),
     "media_play_pause": ("play or pause media", lambda: _mpris("PlayPause"), False),
     "media_next": ("next track", lambda: _mpris("Next"), False),
     "media_previous": ("previous track", lambda: _mpris("Previous"), False),
@@ -175,13 +217,15 @@ def definitions(web_search):
     tools = [
         _tool("check_system",
               "Read-only look at the machine. Areas: overview (load, memory, failed units, shell, GPU, disk), desktop "
-              "(plasmashell and KWin health, Atom Plasma's doctor), audio, gpu, network, disk, errors (recent journal "
+              "(plasmashell and KWin health, Atom Desktop's doctor), audio, gpu, network, disk, errors (recent journal "
               "errors and crashes), processes (what's using CPU and memory), updates. Fast; use it before answering "
               "any question about the computer's state.",
               {"area": {"type": "string", "enum": list(AREAS)}}, ["area"]),
         _tool("desktop_action",
               "Quick desktop controls: " + "; ".join(f"{k} = {v[0]}" for k, v in ACTIONS.items())
-              + ". restart_shell needs a spoken yes unless the user plainly asked (the system asks).",
+              + ". restart_shell and tv_focus_on need a spoken yes unless the user plainly asked (the system asks). "
+              "TV focus mode darkens every screen but the TV, laptop panel included: after turning it on, add the way "
+              "back in a few words (\"Ask me to turn it off.\").",
               {"action": {"type": "string", "enum": list(ACTIONS)},
                "user_asked": USER_ASKED},
               ["action", "user_asked"]),

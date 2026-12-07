@@ -741,5 +741,53 @@ class Pronunciation(unittest.TestCase):
             self.assertEqual(sorted(saved), ["apps ˈ a p s", "gpu ʤ ˌ i ː p ˌ i ː j ˈ u ː", "what's w ˌ ɒ t s"])
 
 
+class TvFocusTools(unittest.TestCase):
+    """Jarvis runs tv-focus status/on/off (fixed commands, no options); `on` darkens screens, so it asks first.
+    The command is mocked: these tests never touch the displays."""
+
+    def setUp(self):
+        from atomvoice import tools
+        self.tools = tools
+
+    def test_actions_and_confirmation(self):
+        acts = self.tools.ACTIONS
+        self.assertFalse(acts["tv_focus_status"][2])
+        self.assertTrue(acts["tv_focus_on"][2])             # screens go dark: spoken yes first
+        self.assertFalse(acts["tv_focus_off"][2])           # the way back never waits on a question
+        self.assertNotIn("tv_focus_toggle", acts)
+        enum = next(t for t in self.tools.definitions(False) if t["name"] == "desktop_action")
+        self.assertTrue({"tv_focus_status", "tv_focus_on", "tv_focus_off"} <= set(
+            enum["input_schema"]["properties"]["action"]["enum"]))
+
+    def test_fixed_command_lines(self):
+        from unittest import mock
+        out = json.dumps({"on": False, "available": False, "tv": None, "others": []})
+        for action, cmd in (("tv_focus_status", "status"), ("tv_focus_on", "on"), ("tv_focus_off", "off")):
+            with mock.patch.object(self.tools.subprocess, "run",
+                                   return_value=mock.Mock(returncode=0, stdout=out, stderr="")) as run:
+                self.tools.ACTIONS[action][1]()
+            self.assertEqual(run.call_args.args[0], [str(self.tools.TV_FOCUS), cmd])
+
+    def test_failure_is_reported(self):
+        from unittest import mock
+        with mock.patch.object(self.tools.subprocess, "run", return_value=mock.Mock(
+                returncode=2, stdout="", stderr="no connected TV detected (use --tv <connector|id>)\n")):
+            self.assertIn("no connected TV detected", self.tools.ACTIONS["tv_focus_on"][1]())
+
+    def test_summaries(self):
+        s = self.tools._tv_focus_summary
+        tv = {"label": "Xiaomi TV", "connector": "HDMI-A-1", "enabled": True}
+        on = s({"on": True, "available": True, "tv": tv, "others": [], "windows_saved": 3})
+        self.assertIn("ON", on)
+        self.assertIn("laptop", on)
+        self.assertIn("tv_focus_off", on)
+        off = s({"on": False, "available": True, "tv": tv,
+                 "others": [{"label": "4K", "enabled": True}, {"label": "laptop", "enabled": False}]})
+        self.assertIn("ready", off)
+        self.assertIn("4K", off)
+        self.assertNotIn("laptop", off)
+        self.assertIn("no TV is connected", s({"on": False, "available": False, "tv": None, "others": []}))
+
+
 if __name__ == "__main__":
     unittest.main()
