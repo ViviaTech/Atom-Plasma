@@ -21,7 +21,18 @@
 - `tv-focus on` keeps only the TV lit and tucks the other screens' windows away; `tv-focus off` brings back the
   exact layout and every window. Unplugging the TV brings the desk screens back by themselves.
 
-**Voice Agent**
+**Voice Agent (new module, off by default)**
+- "Hey Jarvis" from anywhere: a spoken assistant that checks the system, controls media, volume, and TV focus mode
+  (`tv_focus_status`, `tv_focus_on` with spoken confirmation, `tv_focus_off`), looks at the screen, sets timers,
+  searches the web and does anything Claude Code can, because it runs as a Claude Code session (on your Claude plan;
+  the Anthropic API is an option). It talks like Claude, in a sentence or so, sends lookups to a Haiku subagent in the
+  background ("One moment." … "Ran 477, all good."), and asks "Sonnet or Opus?" before real work. With T3 Code
+  installed, real work runs as T3 Code threads you can watch there, which can bring in other agents (Gemini, Codex);
+  it tells you how they went. After each answer it keeps listening a few seconds, so a conversation needs the name
+  once. Turn it on in Theme → Misc Modules.
+- Speech runs locally on the CPU (wake word, turn detection, Nemotron streaming speech recognition, Kokoro and
+  Supertonic voices in English, Portuguese and Spanish). Idle, only the wake word runs; the big models load on
+  demand and unload after ten quiet minutes.
 - A light in the top strip while you talk with it: when it hears its name, two sparks run in from the corners and
   a fine filament lights in the middle of the strip. Your voice ripples its strands in toward the centre, its own
   voice ripples them out (in its own colour), they twist slowly while it thinks, and after an answer the line burns
@@ -38,19 +49,10 @@
 **Fixes**
 - Switching between long sections of the Theme page no longer crashes the desktop.
 - The Atom launcher's size slider scales the whole layout evenly.
-
-**Voice Agent (new module, off by default)**
-- "Hey Jarvis" from anywhere: a spoken assistant that checks the system, controls media and volume, looks at the
-  screen, sets timers, searches the web and does anything Claude Code can, because it runs as a Claude Code session
-  (on your Claude plan; the Anthropic API is an option). It talks like Claude, in a sentence or so, sends lookups
-  to a Haiku subagent in the background ("One moment." … "Ran 477, all good."), and asks "Sonnet or Opus?" before
-  real work. With T3 Code installed, real work runs as T3 Code threads you can watch there, which can bring in
-  other agents (Gemini, Codex); it tells you how they went. After
-  each answer it keeps listening a few seconds, so a conversation needs the name once. Turn it on in Theme → Misc
-  Modules.
-- Speech runs locally on the CPU (wake word, turn detection, Nemotron streaming speech recognition, Kokoro and
-  Supertonic voices in English, Portuguese and Spanish). Idle, only the wake word runs; the big models load on
-  demand and unload after ten quiet minutes.
+- KWin scripts now reload through a content-hashed runtime staging path so KWin's QML cache never keeps running an
+  older `rice_islands` script in memory (preventing duplicate Clawd overlays across monitors after updates or
+  reinstalls); `atom doctor` checks that `rice_islands` reaches `plasmashell`, and the updater reloads KWin scripts
+  and restarts active Atom user services automatically.
 
 **Battery saver**
 - It works only on battery: its switch in the launcher and the control center shows only while the charger is
@@ -74,10 +76,13 @@
   Clawd. With both Little Clawd and Claude usage off, the widget leaves the bar.
 
 **Room**
-- The Room panel drives a Bluetooth pixel screen next to the lamp: switch, brightness, and what it shows (the
-  library's animations, playing as thumbnails, or its clock), with a way into the Room service's pixel studio. The
-  LED strip shows only when the Room service drives one (`strip.enabled`). The control center and the status island
-  include the screen (All on/off, wheel dimming).
+- Room is now a generic, device-agnostic Smart Room Lighting connector driven by user-local drivers in
+  `~/.config/atom-plasma/room.json` (zero hardware drivers ship in Atom; it stays completely idle and hidden when
+  unconfigured).
+- The Room panel drives an auxiliary pixel screen next to the lamp: switch, brightness, and what it shows (the
+  library's animations, playing as thumbnails, or its clock), with a way into the driver's pixel studio. The LED strip
+  shows only when the driver exposes one (`strip.enabled`). The control center and the status island include the
+  screen (All on/off, wheel dimming).
 
 **Update check**
 - Updates are graded on three levels instead of "very important or nothing": recommended (Clawd's bubble only),
