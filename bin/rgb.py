@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Atom Plasma: keyboard lighting, without the vendors' apps.
+"""Atom: keyboard lighting, without the vendors' apps.
 
     rgb.py status               JSON for the launcher's Lighting tab: each keyboard, whether it can be reached,
                                 its settings, its effects, and the colours it shows now

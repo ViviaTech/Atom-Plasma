@@ -1,4 +1,4 @@
-"""Golden tests for Atom Plasma's pure parts: what a wallpaper turns into (palette, terminals, apps, the
+"""Golden tests for Atom's pure parts: what a wallpaper turns into (palette, terminals, apps, the
 desk layout, the bar islands, the Plasma Style, ...) must not change by accident.
 
     python3 -m unittest discover -s tests          run them (from ~/.config/plasma-rice)

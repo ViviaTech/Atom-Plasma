@@ -1,8 +1,8 @@
-# Atom Plasma: Atom Manager's daily look for releases on your channel (atom/updater.py check --notify).
+# Atom: Atom Manager's daily look for releases on your channel (atom/updater.py check --notify).
 # A notification from "Atom Manager" when one waits (a critical one stays until it's answered); its
 # Update button starts the update in its own unit (atom-plasma-updating). A developer copy is only looked at.
 [Unit]
-Description=Atom Manager: look for Atom Plasma releases
+Description=Atom Manager: look for Atom releases
 After=network-online.target
 
 [Service]

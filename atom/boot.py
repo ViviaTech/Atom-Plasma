@@ -172,7 +172,7 @@ def pill(w, h, fill, outline=None, k=4):
 
 
 def mark(scale):
-    """Atom Plasma's mark (qml/Rice/Emblem.qml, the launcher's Orbit), all white, rendered offscreen at
+    """Atom's mark (qml/Rice/Emblem.qml, the launcher's Orbit), all white, rendered offscreen at
     `scale`. The software grab has no alpha, so it's drawn over black and over white and the alpha
     solved from the difference (its glow is translucent)."""
     d = OUT / "render"

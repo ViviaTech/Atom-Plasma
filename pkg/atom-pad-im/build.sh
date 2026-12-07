@@ -28,7 +28,7 @@ cat > "$desktop" <<EOF
 [Desktop Entry]
 Type=Application
 Name=Atom Pad
-Comment=Lets the game controller's on-screen keyboard type any character (Atom Plasma)
+Comment=Lets the game controller's on-screen keyboard type any character (Atom Desktop)
 Exec=$bin/atom-pad-im
 Icon=input-gamepad
 NoDisplay=true

@@ -88,7 +88,7 @@ int main(int argc, char **argv)
     KLocalizedString::setApplicationDomain("systemsettings");
 
     QCommandLineParser parser;
-    parser.setApplicationDescription(QStringLiteral("Atom Settings — Atom Plasma's settings host"));
+    parser.setApplicationDescription(QStringLiteral("Atom Settings — Atom Desktop's settings host"));
     parser.addHelpOption();
     parser.addPositionalArgument(QStringLiteral("kcm_id"),
                                  QStringLiteral("Optional KCM or Atom page ID to open directly."),

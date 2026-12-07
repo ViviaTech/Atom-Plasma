@@ -1,6 +1,8 @@
-# Atom (Atom Plasma)
+# Atom Desktop
 
-A KDE-backed **Desktop Shell and Modular Desktop Platform** by [ViVia Technologies](https://viviatechnologies.com/atomplasma/) ([GitHub](https://github.com/ViviaTech/Atom-Plasma)). Built non-invasively on top of KWin (Wayland), Qt 6, and KDE Frameworks 6, Atom replaces Plasma's user-facing surfaces (bar islands, morphing sheets, launcher, finder, window switcher, tray, notifications, Control Center, calendar, clipboard, power/splash/logout, and System Settings) with first-party QML, Python, C++20, C, and GLSL components driven by a per-screen adaptive wallpaper engine. It's built to hold up on whatever is plugged in: one laptop panel, seven monitors, a portrait 4K next to an 8K and an 800×800 panel.
+**A desktop shell built on KDE Plasma**, by [ViVia Technologies](https://viviatechnologies.com/atom/) ([GitHub](https://github.com/ViviaTech/atom-desktop)).
+
+Atom replaces everything you touch on a KDE Plasma desktop, from the bar and launcher to notifications and System Settings, and themes all of it from each screen's wallpaper. KWin and KDE Frameworks stay underneath, untouched: Atom is a layer on their public APIs, never a fork or a patch. Its surfaces (bar islands, morphing sheets, launcher, finder, window switcher, tray, notifications, Control Center, calendar, clipboard, power, splash and logout, and System Settings) are first-party QML, Python, C++20, C and GLSL, driven by a per-screen adaptive wallpaper engine. It's built to hold up on whatever is plugged in: one laptop panel, seven monitors, a portrait 4K next to an 8K and an 800×800 panel.
 
 ## Showcase
 
@@ -23,7 +25,7 @@ A KDE-backed **Desktop Shell and Modular Desktop Platform** by [ViVia Technologi
 ## Install
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/ViviaTech/Atom-Plasma/main/install.sh | sh
+curl -fsSL https://raw.githubusercontent.com/ViviaTech/atom-desktop/main/install.sh | sh
 ```
 
 It checks the system first (KDE Plasma on Wayland, a Plasma version this release supports), installs what's missing (one password prompt; AUR packages build in a terminal you can watch; on non-Arch distros it lists them for you), takes the newest release on your channel and puts every piece in place. Then log out and back in, run `~/.config/plasma-rice/rice.py setup` once and `rice.py random` for a first wallpaper. `ATOM_CHANNEL=beta` (or `alpha`) before `sh` starts you on newer builds.
@@ -61,7 +63,7 @@ rice.py bar style solid|satin|aurora|matte|clear|liquid|none
 
 ## Screens
 
-- **Every screen gets the whole rice.** When screens are plugged in, unplugged, moved or rescaled, `atom-plasma-displayd` (a user unit that sleeps until KWin or udev reports a change) runs the reconciler. It gives a new screen the main screen's wallpaper, a desk clock, a bar and floating windows.
+- **Every screen gets all of Atom.** When screens are plugged in, unplugged, moved or rescaled, `atom-plasma-displayd` (a user unit that sleeps until KWin or udev reports a change) runs the reconciler. It gives a new screen the main screen's wallpaper, a desk clock, a bar and floating windows.
 - **One set of islands, on the screen you're on.** Every screen has a bar, but the islands show on one at a time: the screen the pointer rests on, unless a fullscreen window (a game, a movie) covers it; then the free screen with the most pixels, the nearest on a tie (none at all when every screen is fullscreen). They follow the pointer at once, with a quick fade (`kwin/rice_islands`, a KWin script; hidden bars keep their place, so no window ever resizes). The islands are notches on the screen's bottom edge, rounded only at the top; the launcher jewel and the clock sit flush in the screen's corners. Five of them: the launcher, your Glimpse pins, the meters (enabled AI usage modules + CPU/RAM/GPU rings), the status island (tray apps, system state, tiling, power) and the clock.
 - **The bar docks under a window.** When a window is maximized or touches the bar, the islands fuse smoothly over 260 ms into one full-width docked bar that meets the window's edge: gaps fill with the docked floor, corners straighten, and optical glass layers fade gracefully into the floor. When the window lets go, the islands separate again.
 - **Bars fit their screen.** When a bar needs more room than its screen has (e.g. moving from a desk monitor to the laptop panel), pinned apps that don't fit fold into a folder tile that opens them in a popup, and come back as soon as there's room.
@@ -71,13 +73,15 @@ rice.py bar style solid|satin|aurora|matte|clear|liquid|none
 
 ---
 
-## Architecture (Three-Tier Modular Platform)
+## Architecture: Core and modules
 
 Atom is organized into three explicit tiers behind one unified registry (`atom/modules.py`):
 
 1. **Atom Core (Tier 1)** — Always-on desktop shell, pure design system (`qml/Rice/`), morphing sheets & GPU glass shaders (`qml/Atom/`, `pkg/atom-native/`), adaptive OKLab theme engine & EDID display reconciler (`atom/`, `bin/displayd.py`), standalone System Settings host (`pkg/atom-settings/`, `qml/AtomSettings/`), and release/rollback updater (`atom/updater.py`).
 2. **Native Modules (Tier 2)** — First-party desktop capabilities woven into Core and managed in **Settings → Atom → Features** (`auto | on | off`): `tiling`, `islands`, `keyboard_lights`, `battery_saver`, `boot_theme`, `login_theme`, `gamepad`, `tv_focus`, and `room` (a device-agnostic Smart Room Lighting connector driven by user-local drivers in `~/.config/atom-plasma/room.json`).
 3. **Optional & Drop-In Modules (Tier 3)** — Self-contained integrations under `modules/<id>/` (`claude`, `gemini`, `voice`, `update_check`) plus user drop-in modules in `~/.config/atom-plasma/modules/<id>/`, managed in **Theme → Misc Modules** or via `atom modules` (`rice.py modules`). Atom Core never hardcodes or branches on optional module IDs.
+
+Underneath, the rest is KDE's: KWin (the compositor), the session and login manager, KDE Frameworks, the KDE apps, and plasmashell, which hosts Atom's bar widgets.
 
 ---
 

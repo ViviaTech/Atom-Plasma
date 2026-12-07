@@ -1,4 +1,4 @@
-"""Atom Plasma's updater (Atom Manager's engine): releases are git tags (atom/version.py: stable, beta, alpha).
+"""Atom's updater (Atom Manager's engine): releases are git tags (atom/version.py: stable, beta, alpha).
 
     rice.py update check [--notify] [--offline]   ask GitHub for releases on your channel; --notify: a
                                                     notification from "Atom Manager" when one waits (the timer)
@@ -209,7 +209,7 @@ def system_check(reqs, sysinfo=None):
     s = sysinfo or system()
     blockers, warnings = [], []
     if not shutil.which("plasmashell"):
-        blockers.append("KDE Plasma isn't installed: Atom Plasma is a Plasma desktop")
+        blockers.append("KDE Plasma isn't installed: Atom Desktop runs on KDE Plasma")
     else:
         have, lo, hi = _minor(s.get("plasma")), _minor((reqs.get("plasma") or {}).get("min")), _minor((reqs.get("plasma") or {}).get("max"))
         if have and lo and have < lo:
@@ -338,9 +338,9 @@ def notify(title, body, critical=False, actions=None, icon="system-software-upda
 
 def offer(st):
     if st["critical"]:
-        return notify("Critical update for Atom Plasma", (st["summary"] or "It fixes a security problem.") + f"\nAtom Plasma {st['latest']} is ready.",
+        return notify("Critical update for Atom Desktop", (st["summary"] or "It fixes a security problem.") + f"\nAtom Desktop {st['latest']} is ready.",
                       critical=True, actions={"update": "Update now", "later": "Later"}, icon="security-low")
-    return notify(f"Atom Plasma {st['latest']} is out", st["summary"] or f"An update on the {st['channel']} channel is ready.",
+    return notify(f"Atom Desktop {st['latest']} is out", st["summary"] or f"An update on the {st['channel']} channel is ready.",
                   actions={"update": "Update", "later": "Later"})
 
 
@@ -413,7 +413,7 @@ def start(force=False):
     if DRY:
         return " ".join(cmd)
     util.run("systemctl", "--user", "reset-failed", UNIT + ".service", quiet=True)
-    r = util.run("systemd-run", "--user", "--unit", UNIT, "--collect", "--quiet", "--description", f"Atom Plasma update to {tag}",
+    r = util.run("systemd-run", "--user", "--unit", UNIT, "--collect", "--quiet", "--description", f"Atom Desktop update to {tag}",
                  "-p", "TimeoutStopSec=30", *cmd, quiet=True)
     return "" if r.returncode == 0 else (r.stderr or r.stdout).strip()
 
@@ -568,7 +568,7 @@ def apply(tag, force=False):
     target = Version.parse(tag)
     p = Progress(str(target) if target else tag)
     LOG.parent.mkdir(parents=True, exist_ok=True)
-    log(f"==== Atom Plasma update to {tag}")
+    log(f"==== Atom Desktop update to {tag}")
     moved = False
     b = None
     try:
@@ -611,8 +611,8 @@ def apply(tag, force=False):
         bad = verify()
         if bad:
             raise UpdateError(bad)
-        p.end("done", f"Atom Plasma {target} is in place")
-        notify("Atom Plasma updated", f"You're on {target}." + (f" Your old build is kept as {b['branch']}." if b and b.get("changes") else ""))
+        p.end("done", f"Atom Desktop {target} is in place")
+        notify("Atom Desktop updated", f"You're on {target}." + (f" Your old build is kept as {b['branch']}." if b and b.get("changes") else ""))
     except Exception as e:
         msg = str(e) if isinstance(e, UpdateError) else f"{type(e).__name__}: {e}"
         log(f"failed: {msg}")
@@ -621,16 +621,16 @@ def apply(tag, force=False):
             try:
                 restore(b)
                 p.end("rolledback", f"{msg}. Your build is back as it was.")
-                notify("Atom Plasma update undone", f"{msg}. Everything is back as it was before.", critical=True, icon="dialog-warning")
+                notify("Atom Desktop update undone", f"{msg}. Everything is back as it was before.", critical=True, icon="dialog-warning")
             except Exception as e2:
                 p.end("failed", f"{msg}; going back failed too: {e2}. Your build is in {b['branch']}.")
-                notify("Atom Plasma update failed", f"Your build is kept in {b['branch']}: see {LOG}", critical=True, icon="dialog-error")
+                notify("Atom Desktop update failed", f"Your build is kept in {b['branch']}: see {LOG}", critical=True, icon="dialog-error")
         else:
             p.end("failed", msg)
             if b:
                 restore_changes(b)
             if not DRY:
-                notify("Atom Plasma didn't update", msg, icon="dialog-warning")
+                notify("Atom Desktop didn't update", msg, icon="dialog-warning")
     finally:
         try:
             check(do_fetch=False)
@@ -673,7 +673,7 @@ def rollback():
 def fresh():
     """After install.sh cloned the repo: the newest release on the channel (one with the updater), its
     packages, then rice.py install. Talks to a terminal."""
-    print("Atom Plasma: checking this system")
+    print("Atom Desktop: checking this system")
     rels = releases()
     env_chan = (os.environ.get("ATOM_CHANNEL") or "").strip().lower()
     chan = env_chan if env_chan in CHANNELS else channel()
@@ -691,7 +691,7 @@ def fresh():
     for w in sysc["warnings"]:
         print("  note:", w)
     if sysc["blockers"]:
-        print("Atom Plasma can't run here:")
+        print("Atom Desktop can't run here:")
         for x in sysc["blockers"]:
             print("  -", x)
         return 1
@@ -708,7 +708,7 @@ def fresh():
         set_channel(env_chan)
     if pick:
         git("checkout", "-f", "-B", BRANCH, pick["tag"], check=True)
-        print(f"  Atom Plasma {pick['version']}")
+        print(f"  Atom Desktop {pick['version']}")
     else:
         print("  no release yet: installing the newest code (a developer copy)")
     build_plugins(Say(), reqs)

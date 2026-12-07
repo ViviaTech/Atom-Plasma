@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Atom Plasma: set a wallpaper and re-theme the desktop from it.
+"""Atom Desktop: set a wallpaper and re-theme the desktop from it.
 
     rice.py <image>          set a specific image
     rice.py next|prev        step through the wallpaper collection (settings wallpaper_dir)
@@ -38,7 +38,7 @@
                              units, plasmashell's environment, shortcuts); safe to re-run (atom/install.py)
     rice.py doctor           is the rice whole here? the machine's capabilities and features (settings
                              `features` {name: auto|on|off}), the displays, and every installed piece
-    rice.py version          Atom Plasma's version
+    rice.py version          Atom's version
     rice.py manager [check|doctor]
                              JSON for Atom Manager (the launcher's settings page): version, updates, the
                              machine, features, credits; check asks the repo's home first (atom/manager.py)
@@ -286,7 +286,7 @@ def main(args):
         release.main(args[1:])
     elif arg in ("version", "--version"):
         import atom
-        print(f"Atom Plasma {atom.__version__}")
+        print(f"Atom Desktop {atom.__version__}")
     elif arg.startswith("-"):
         sys.exit(__doc__)
     else:       # next | prev | random | restore | an image

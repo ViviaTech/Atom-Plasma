@@ -1,9 +1,9 @@
-# Atom Plasma: the update check (update-check.py --scheduled), started by its timer every day at 20:00:
+# Atom: the update check (update-check.py --scheduled), started by its timer every day at 20:00:
 # a headless Claude Code reviews the updates CachyOS has waiting that are new since the last check, and
 # raises the desktop Clawd's "Important Cachy update!" bubble only for a very important one. Installs
 # nothing. The hourly upkeep (atom-plasma-update-tidy) retries it when it can't run at 20:00.
 [Unit]
-Description=Atom Plasma update check: flag only very important CachyOS updates
+Description=Atom update check: flag only very important CachyOS updates
 After=network-online.target
 
 [Service]

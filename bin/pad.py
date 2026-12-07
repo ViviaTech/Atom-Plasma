@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Atom Plasma: a game controller drives the desktop (for a TV seen from the couch).
+"""Atom: a game controller drives the desktop (for a TV seen from the couch).
 
     pad.py run                      the daemon (atom-plasma-pad.service)
     pad.py status                   what it's doing, as JSON: the controllers, the mode, the input used last

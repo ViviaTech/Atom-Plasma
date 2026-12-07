@@ -1,13 +1,15 @@
-# Atom (Atom Plasma) — Agent Guide
+# Atom Desktop — Agent Guide
 
 > Read this before making architectural or code changes. For full internals see [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md); for build/test workflow see [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## 1. What This Project Is
 
-**Atom** by [ViVia Technologies](https://viviatechnologies.com/atomplasma/) ([`ViviaTech/Atom-Plasma`](https://github.com/ViviaTech/Atom-Plasma) / `~/.config/plasma-rice`) started as a KDE Plasma 6 rice and has evolved into a **KDE-backed Desktop Shell and Modular Desktop Platform**.
+**Atom Desktop** (Atom for short) by [ViVia Technologies](https://viviatechnologies.com/atom/) ([`ViviaTech/atom-desktop`](https://github.com/ViviaTech/atom-desktop) / `~/.config/plasma-rice`) is **a desktop shell built on KDE Plasma**. It started as a KDE Plasma 6 rice called Atom Plasma; the internal names from that time stay for compatibility (see Naming).
 
 - **Not a rice / dotfile pack:** Atom replaces nearly every user-facing Plasma surface (bar/islands, morphing sheets, launcher, finder/KRunner, window switcher, tray, notifications, control center, calendar, clipboard, power/splash/logout, and System Settings) with first-party QML, Python, C++20, C, and GLSL components, plus its own release/channel/rollback updater.
 - **Not a fork of KDE or KWin:** **Atom is a non-invasive layer on top of KWin (Wayland) and KDE Frameworks 6.** KWin, Qt 6, KF6 (Kirigami, KCMUtils, KIO, TaskManager, Runner, Solid, PowerDevil, NetworkManager/BlueZ/KScreen backends) are the stable chassis; Atom owns the desktop UX, adaptive theming engine, settings host, and module ecosystem.
+- **Not a desktop environment, distro or fork (yet):** KWin, the session and login manager, KDE Frameworks, the KDE apps and plasmashell (which hosts Atom's bar widgets) are KDE's. Describe Atom as "a desktop shell built on KDE Plasma".
+- **Naming:** user-facing text says "Atom Desktop", or "Atom" where that's clear; never "Atom Plasma" (it puts KDE's product name in ours and reads like an official KDE edition) or "rice". Internal ids stay as they are, because installs and the updater depend on them: `~/.config/plasma-rice`, `rice.py` (the `atom` command is the public face), `~/.config/atom-plasma/`, `~/.local/state/rice/`, `atom-plasma-*` units, `qml/Rice`, `com.viviatech.rice`, `X-AtomPlasma` markers, and the root-installed boot/login files (renaming those would force a sudo reinstall).
 - **Hard platform rule:** Build exclusively on public, stable APIs (Qt 6, KF6, KWin scripts/effects, Wayland protocols, config files). Never patch Plasma applications or import their private QML. Discover KDE parts at runtime via metadata rather than hardcoding lists that a Plasma release can rename.
 
 ---
@@ -17,7 +19,7 @@
 All new work and upcoming refactors organize the repository into three clear tiers:
 
 ### Tier 1 — Atom Core (Always-On Shell & Platform)
-The irreducible desktop environment layer shared by every Atom install:
+The irreducible shell layer shared by every Atom install:
 - **Design System (`qml/Rice/`):** Design tokens (`atom/tokens.py` → generated `Tokens.qml`), per-screen `RicePalette`, shared controls, motion/colour helpers (`Motion.js`, `Color.js`), and generic runtime utilities (`WatchedJson`, `PortalHost`, `RiceShell`, `BarFit`). *Must remain free of module-specific widgets or business logic.*
 - **Desktop Shell (`qml/Atom/`, `pkg/atom-native/`, core `plasmoids/`, `kwin/`, `lnf/`):** `Atom.Shell` switchboard, `Atom.Native` C++ plugin (`BlurBehind`, `InputMask`, `Bus`, `FileWatch`, `Tray`, `KRunner`, `WindowRest`), morphing `SheetWindow` + optical GLSL shaders (`LiquidBar`, `Backdrop`, `Glass`), Launcher (`com.viviatech.launcher`, styles, `ThemeStudio`, `Atom Manager`), Finder (`org.kde.krunner`), Glimpse top-edge switcher, Status/Control Center/Tray/Notifications/Toasts/Calendar/Clipboard, Power overlay, Desk clock/weather/media, Splash/Logout.
 - **Adaptive Theme Engine & Display Reconciler (`atom/`, `bin/displayd.py`):** Wallpaper-driven OKLab palette v2, per-screen palettes, cross-app/terminal/editor theming, EDID monitor identity & arrangement check/fix, CSS-reference-pixel UI sizing, saved presets.
@@ -84,7 +86,7 @@ Execute incrementally, one tested phase/PR at a time:
 4. **Phase 4 — Settings & UI Consolidation:**
    - Unify `AtomSettings` (`AtomFeaturesPage`, `AtomPadPage`, `AtomBatteryPage`) and `ThemeStudio` (`Misc Modules`) around the tiered model: Native Modules and their configuration live cleanly in `AtomSettings`; Optional/Drop-in Modules share one consistent management UX.
 5. **Phase 5 — Identity, CLI & Host Polish:**
-   - Update public documentation (`README.md`, `docs/ARCHITECTURE.md`, `modules/README.md`) to reflect the Desktop Shell & Modular Platform identity.
+   - Update public documentation (`README.md`, `docs/ARCHITECTURE.md`, `modules/README.md`) to reflect the identity: Atom Desktop, a desktop shell built on KDE Plasma (done 2026-12-07).
    - Introduce a canonical `atom` CLI entrypoint (keeping `rice.py` as a backwards-compatible shim) and plan any config/state path cleanup via `atom/migrate.py`.
    - Evaluate whether `plasmashell` + Panel Colorizer remains the best bar host long-term or should become an adapter/be replaced by a direct layer-shell bar.
 

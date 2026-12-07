@@ -1,8 +1,8 @@
-# How Atom (Atom Plasma) Is Built
+# How Atom Desktop Is Built
 
-Built by [ViVia Technologies](https://viviatechnologies.com/atomplasma/) ([GitHub](https://github.com/ViviaTech/Atom-Plasma)).
+Built by [ViVia Technologies](https://viviatechnologies.com/atom/) ([GitHub](https://github.com/ViviaTech/atom-desktop)).
 
-**Atom** is a KDE-backed **Desktop Shell and Modular Desktop Platform**. Rather than forking KDE or patching Plasma applications, Atom layers first-party QML, Python, C++20, C, and GLSL surfaces strictly over public, stable APIs (KWin on Wayland, Qt 6, KDE Frameworks 6, Wayland protocols, D-Bus, and standard config files).
+**Atom Desktop** is **a desktop shell built on KDE Plasma**. Rather than forking KDE or patching Plasma applications, Atom layers first-party QML, Python, C++20, C, and GLSL surfaces strictly over public, stable APIs (KWin on Wayland, Qt 6, KDE Frameworks 6, Wayland protocols, D-Bus, and standard config files).
 
 It splits cleanly into three halves that communicate through watched JSON state, D-Bus, and CLI commands:
 

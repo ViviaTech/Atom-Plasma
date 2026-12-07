@@ -1,7 +1,7 @@
 import QtQuick
 import QtQuick.Shapes
 
-// Atom Plasma's mark (the launcher button; all white on the splash and the boot screen): a glowing
+// Atom's mark (the launcher button; all white on the splash and the boot screen): a glowing
 // core with two tilted orbits crossing like an atom, a satellite on each. The far half of every orbit
 // passes behind the core, so it has depth.
 // Still at rest (nothing loops, so an idle desktop costs nothing). Hovering swings both

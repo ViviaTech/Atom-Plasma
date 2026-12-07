@@ -163,7 +163,7 @@ WATCH = (
 # CachyOS kernels carry the same upstream versions as Arch's, so the tracker's kernel advisories apply
 ALIASES = {"linux": ("linux-cachyos",), "linux-lts": ("linux-cachyos-lts",)}
 
-PROMPT = """You are Atom Plasma's update check, running unattended on the user's PC (Thorfinn, CachyOS).
+PROMPT = """You are Atom's update check, running unattended on the user's PC (Thorfinn, CachyOS).
 Your memory file describes the machine and what has been going on with it. Today is {date}.
 You only advise: nothing gets installed by you.
 {scope}
@@ -901,7 +901,7 @@ def refresh_notice(state, incoming):
     if rank(top["level"]) < rank("important"):     # recommended: Clawd's bubble only
         return
     body = top["msg"] + (("\n" + top["caveat"]) if top.get("caveat") else "")
-    subprocess.run(["notify-send", "-a", "Atom Plasma", "-i", "system-software-update",
+    subprocess.run(["notify-send", "-a", "Atom Desktop", "-i", "system-software-update",
                     "-u", "critical" if top["level"] == "urgent" else "normal",
                     "-h", "string:x-canonical-private-synchronous:rice-update", TITLES[top["level"]], body], check=False)
 
@@ -1046,7 +1046,7 @@ def remind():
     if not n or n.get("ack"):
         return
     more = n.get("more") or []
-    ctx = (f"An Atom Plasma update notice is open (the desktop Clawd holds an \"{n.get('title', TITLES['important'])}\" bubble, "
+    ctx = (f"An Atom update notice is open (the desktop Clawd holds an \"{n.get('title', TITLES['important'])}\" bubble, "
            f"level {n.get('level', 'important')}): \"{n.get('msg', '')}\"" +
            (f" Also: {' '.join(more)}" if more else "") + (f" Caveat: {n['caveat']}" if n.get("caveat") else "") +
            f" Packages: {', '.join(n.get('pkgs', {})) or 'see the report'}. Full report with sources: {n.get('report', REPORT)}."

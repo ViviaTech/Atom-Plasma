@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Atom Plasma's display watcher: when screens are plugged in, unplugged, moved or rescaled, it runs
+"""Atom's display watcher: when screens are plugged in, unplugged, moved or rescaled, it runs
 `rice.py screens-changed`, so every screen gets the whole rice (atom/reconcile.py) and an odd arrangement is
 offered a fix.
 

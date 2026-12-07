@@ -1,7 +1,7 @@
 {
     "KPackageStructure": "KWin/Effect",
     "KPlugin": {
-        "Authors": [{ "Name": "ViVia Technologies (Atom Plasma), after Vlad Zahorodnii's Fading popups" }],
+        "Authors": [{ "Name": "ViVia Technologies (Atom Desktop), after Vlad Zahorodnii's Fading popups" }],
         "Category": "Appearance",
         "Description": "Menus and tooltips fade in with a short slide; other popups fade",
         "EnabledByDefault": false,
@@ -9,7 +9,7 @@
         "Id": "rice_popups",
         "License": "GPL-3.0-or-later",
         "Name": "Rice popups",
-        "Website": "https://viviatechnologies.com/atomplasma/"
+        "Website": "https://viviatechnologies.com/atom/"
     },
     "X-KDE-Ordering": 60,
     "X-Plasma-API": "javascript"

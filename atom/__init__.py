@@ -1,4 +1,4 @@
-"""Atom Plasma's library. rice.py (the command line) and the programs in bin/ (apps.py, boot.py, rgb.py, ...)
+"""Atom's library. rice.py (the command line) and the programs in bin/ (apps.py, boot.py, rgb.py, ...)
 are the entry points the widgets, units, shortcuts and hooks run; the work happens here.
 
     util       folders, settings.json, safe writes, running commands, the log, templates, fonts

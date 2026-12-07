@@ -5,7 +5,7 @@ import Rice
 import "ClawdArt.js" as Art
 import "ClawdActs.js" as Acts
 
-// Clawd, the Claude Code creature and Atom Plasma's mascot, as pixel art that lives along with you.
+// Clawd, the Claude Code creature and Atom's mascot, as pixel art that lives along with you.
 // It follows your usage (sleepy, tired, then exhausted as a window fills up; it slumps by the
 // hourglass and dozes when one runs out), what Claude Code is doing (types at a laptop, thinks with
 // the Claude spark, hammers at shell commands, reads with a magnifier, spins a globe for the web,

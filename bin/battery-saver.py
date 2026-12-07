@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Atom Plasma: battery saver. It exists only while the laptop runs on battery: the launcher's top bar and the
+"""Atom: battery saver. It exists only while the laptop runs on battery: the launcher's top bar and the
 Control Center show its switch then, it refuses to start on the charger, and it ends by itself when the charger
 comes back (displayd watches UPower and runs `sync`).
 

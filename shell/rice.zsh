@@ -1,4 +1,4 @@
-# Atom Plasma: the shell side of the rice. Sourced by ~/.zshrc after `starship init zsh`.
+# Atom: the shell side of the rice. Sourced by ~/.zshrc after `starship init zsh`.
 #
 # - colours: ~/.config/zsh/rice-colors.zsh (rice.py writes it from the wallpaper palette: templates/shell.zsh)
 #   is read now and again at the first prompt after it changes, so an open shell follows a re-theme the way

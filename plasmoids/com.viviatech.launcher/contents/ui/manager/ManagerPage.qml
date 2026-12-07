@@ -111,7 +111,7 @@ Item {
             if (first && (!mp.focused || !mp.focused.inSide)) { mp.lastKey = ({}); mp.enterTimer.restart() }
             if (kind === "mcheck") {
                 mp.checkError = v.update.error || ""
-                mp.say(mp.checkError ? "Couldn't reach GitHub" : v.update.available ? "Atom Plasma " + v.update.latest + " is out"
+                mp.say(mp.checkError ? "Couldn't reach GitHub" : v.update.available ? "Atom Desktop " + v.update.latest + " is out"
                        : v.update.mode === "developer" ? "Checked: your developer copy stays as it is" : "You're up to date")
             }
             mp.relensSoon()
@@ -181,7 +181,7 @@ Item {
     ]
     function bugReport() {
         const s = sys, r = repo
-        const lines = ["Atom Plasma " + version + (r.commit ? " (" + r.commit + (r.dirty ? ", local changes" : "") + (upd.mode === "developer" ? ", developer copy" : "") + ")" : ""),
+        const lines = ["Atom Desktop " + version + (r.commit ? " (" + r.commit + (r.dirty ? ", local changes" : "") + (upd.mode === "developer" ? ", developer copy" : "") + ")" : ""),
                        "OS: " + s.os, "Plasma: " + s.plasma + (s.supported ? "" : " (not the supported " + s.supportedPlasma + ")"),
                        "Frameworks: " + s.frameworks, "Qt: " + s.qt, "Kernel: " + s.kernel, "Session: " + s.session]
             .concat((s.gpus || []).map((g, i) => "GPU " + (i + 1) + ": " + g))
@@ -235,7 +235,7 @@ Item {
         return best ? best.f.fkey : "sec:" + section
     }
     readonly property var head: {
-        if (section === "updates") return { title: "Updates", sub: "Atom Plasma" + (version ? " " + version : "") + " · the " + channel + " channel" + (repo.url ? " · from " + repo.url.replace(/^https:\/\//, "") : "") }
+        if (section === "updates") return { title: "Updates", sub: "Atom Desktop" + (version ? " " + version : "") + " · the " + channel + " channel" + (repo.url ? " · from " + repo.url.replace(/^https:\/\//, "") : "") }
         if (section === "health") return { title: "Health", sub: "Is every piece in place? The same checks as rice.py doctor" + (health ? " · run " + ago(health.now) : "") }
         if (section === "credits") return { title: "Credits", sub: "The people who made it and the projects it stands on" }
         return { title: "This machine", sub: "What a bug report needs · made for Plasma " + (sys.supportedPlasma || "") + " on Wayland" }
@@ -422,7 +422,7 @@ Item {
                         anchors.verticalCenter: parent.verticalCenter
                         spacing: mp.d(4)
                         Text { text: "ATOM MANAGER"; color: mp.look.primary; font.family: Tokens.font.ui; font.weight: Font.DemiBold; font.pixelSize: mp.d(13); font.letterSpacing: mp.d(1.4) }
-                        Text { text: "Atom Plasma"; color: mp.look.fg; font.family: mp.wideFamily; font.variableAxes: mp.wideAxes(118, 650); font.weight: Font.DemiBold; font.pixelSize: mp.d(32) }
+                        Text { text: "Atom Desktop"; color: mp.look.fg; font.family: mp.wideFamily; font.variableAxes: mp.wideAxes(118, 650); font.weight: Font.DemiBold; font.pixelSize: mp.d(32) }
                         Text { text: mp.version ? "Version " + mp.version + (mp.repo.commit ? " · " + mp.repo.commit : "") : " "; color: mp.look.fgDim; font.family: Tokens.font.ui; font.pixelSize: mp.d(15) }
                     }
                 }
@@ -589,7 +589,7 @@ Item {
                             width: parent.width; wrapMode: Text.WordWrap
                             text: !mp.info ? "Looking…" : mp.updating ? "Updating to " + mp.prog.target + "…" : mp.busy === "check" ? "Asking GitHub for news…"
                                 : mp.developer ? "Developer copy" : mp.blockers.length ? "This system isn't supported"
-                                : mp.critical ? "A critical update is waiting" : mp.available ? "Atom Plasma " + mp.upd.latest + " is out" : "You're up to date"
+                                : mp.critical ? "A critical update is waiting" : mp.available ? "Atom Desktop " + mp.upd.latest + " is out" : "You're up to date"
                             color: mp.look.fg; font.family: mp.wideFamily; font.variableAxes: mp.wideAxes(112, 600); font.pixelSize: mp.d(30)
                         }
                         Text {
@@ -602,7 +602,7 @@ Item {
                                 : mp.blockers.length ? mp.blockers.join(". ") + "."
                                 : mp.critical ? (mp.upd.summary || "It fixes a security problem: update as soon as you can.")
                                 : mp.available ? (mp.upd.summary || "A new " + mp.channel + " release is ready.")
-                                : "Atom Plasma " + mp.version + " is the newest on the " + mp.channel + " channel."
+                                : "Atom Desktop " + mp.version + " is the newest on the " + mp.channel + " channel."
                             color: mp.look.fg; opacity: 0.86; font.family: Tokens.font.ui; font.pixelSize: mp.d(16.5)
                         }
                         Text {      // what else the update does
@@ -672,7 +672,7 @@ Item {
                                 icon: "download"
                                 text: mp.critical ? "Update now" : "Update to " + mp.upd.latest
                                 act: "Update"
-                                desc: "<b>Update</b> Atom Plasma " + mp.upd.latest + ": your build is kept as a backup first, the desktop restarts at the end, and it goes back by itself if anything breaks."
+                                desc: "<b>Update</b> Atom Desktop " + mp.upd.latest + ": your build is kept as a backup first, the desktop restarts at the end, and it goes back by itself if anything breaks."
                                 onActivated: mp.update()
                             }
                             StudioChip {
@@ -908,8 +908,8 @@ Item {
                 width: Math.min(parent.width, mp.d(940))
                 fkey: "who:viviatech"
                 act: "Open ViVia Technologies"
-                desc: "<b>ViVia Technologies</b> Creators & maintainers of Atom Plasma · viviatechnologies.com"
-                onActivated: mp.openUrl("https://viviatechnologies.com/atomplasma/", "ViVia Technologies")
+                desc: "<b>ViVia Technologies</b> Creators & maintainers of Atom Desktop · viviatechnologies.com"
+                onActivated: mp.openUrl("https://viviatechnologies.com/atom/", "ViVia Technologies")
                 Row {
                     spacing: mp.d(16)
                     Rectangle {
@@ -923,7 +923,7 @@ Item {
                         anchors.verticalCenter: parent.verticalCenter
                         spacing: mp.d(5)
                         Text { text: "ViVia Technologies"; color: mp.look.fg; font.family: Tokens.font.ui; font.weight: Font.DemiBold; font.pixelSize: mp.d(18) }
-                        Text { width: viviaCard.width - 2 * viviaCard.pad - mp.d(70); elide: Text.ElideRight; text: "Creators & maintainers · viviatechnologies.com/atomplasma"; color: mp.look.fgDim; font.family: Tokens.font.ui; font.pixelSize: mp.d(14) }
+                        Text { width: viviaCard.width - 2 * viviaCard.pad - mp.d(70); elide: Text.ElideRight; text: "Creators & maintainers · viviatechnologies.com/atom"; color: mp.look.fgDim; font.family: Tokens.font.ui; font.pixelSize: mp.d(14) }
                     }
                 }
             }
@@ -1012,7 +1012,7 @@ Item {
             Text {
                 topPadding: mp.d(10)
                 width: parent.width; wrapMode: Text.WordWrap
-                text: "Atom Plasma by ViVia Technologies is free software under the " + ((mp.info && mp.info.license) || "GPL-3.0-or-later") + ". Every project above keeps its own license."
+                text: "Atom Desktop by ViVia Technologies is free software under the " + ((mp.info && mp.info.license) || "GPL-3.0-or-later") + ". Every project above keeps its own license."
                 color: mp.look.fgDim; font.family: Tokens.font.ui; font.pixelSize: mp.d(14)
             }
         }
@@ -1033,13 +1033,13 @@ Item {
                              desc: "<b>Report an issue</b> Opens a new issue on GitHub (paste the report in it)."
                              onActivated: mp.openUrl(mp.repo.url + "/issues/new", "GitHub") }
                 StudioChip { studio: mp; fkey: "sys:repo"; icon: "code"; text: "Source"; act: "Open"; visible: !!mp.repo.url
-                             desc: "<b>Source</b> Atom Plasma on GitHub (ViVia Technologies)."
+                             desc: "<b>Source</b> Atom Desktop on GitHub (ViVia Technologies)."
                              onActivated: mp.openUrl(mp.repo.url, "GitHub") }
                 StudioChip { studio: mp; fkey: "sys:site"; icon: "language"; text: "Website"; act: "Open"
-                             desc: "<b>Website</b> Atom Plasma on viviatechnologies.com."
-                             onActivated: mp.openUrl("https://viviatechnologies.com/atomplasma/", "viviatechnologies.com") }
+                             desc: "<b>Website</b> Atom Desktop on viviatechnologies.com."
+                             onActivated: mp.openUrl("https://viviatechnologies.com/atom/", "viviatechnologies.com") }
                 StudioChip { studio: mp; fkey: "sys:folder"; icon: "folder_open"; text: "Its folder"; act: "Open"
-                             desc: "<b>Its folder</b> Where Atom Plasma lives: ~/.config/plasma-rice."
+                             desc: "<b>Its folder</b> Where Atom lives: ~/.config/plasma-rice."
                              onActivated: mp.openUrl("file://" + sh.home + "/.config/plasma-rice", "the folder") }
             }
             Card {
@@ -1051,7 +1051,7 @@ Item {
                 desc: "<b>This machine</b>" + (mp.actKey ? " " + mp.actKey + " copies it all for a bug report." : " Version, hardware and environment.")
                 onActivated: mp.copy(mp.bugReport(), "The report")
                 readonly property var rows: [
-                    ["Atom Plasma", mp.version + (mp.repo.commit ? "  ·  " + mp.repo.commit + (mp.repo.dirty ? ", local changes" : "") : ""), ""],
+                    ["Atom Desktop", mp.version + (mp.repo.commit ? "  ·  " + mp.repo.commit + (mp.repo.dirty ? ", local changes" : "") : ""), ""],
                     ["Plasma", mp.sys.plasma || "?", mp.sys.supported ? "ok" : "warn"],
                     ["Frameworks", mp.sys.frameworks || "?", ""],
                     ["Qt", mp.sys.qt || "?", ""],

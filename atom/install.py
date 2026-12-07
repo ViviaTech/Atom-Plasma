@@ -48,7 +48,7 @@ LAUNCHERS = {
     "net.local.rice-tiling": ("Toggle auto-tiling", "view-grid", "bin/tiling.sh", "Meta+Alt+T"),
 }
 
-DROPIN_TEXT = """# Atom Plasma: the rice widgets read their palette files with QML's XMLHttpRequest instead of spawning a
+DROPIN_TEXT = """# Atom Desktop: the rice widgets read their palette files with QML's XMLHttpRequest instead of spawning a
 # process per read (qml/Rice/RicePalette.qml), and pass a command's changing arguments in a file
 # (qml/Rice/RiceShell.qml exec(), in $XDG_RUNTIME_DIR). The shell's QML (qml/Atom, imported by URI so every
 # widget shares one Atom.Shell) and its native part (Atom.Native, built per user) are found through
@@ -58,7 +58,7 @@ Environment=QML_XHR_ALLOW_FILE_READ=1
 Environment=QML_XHR_ALLOW_FILE_WRITE=1
 Environment=QML_IMPORT_PATH=%h/.config/plasma-rice/qml:%h/.local/lib/qt6/qml
 """
-KSPLASH_DROPIN_TEXT = """# Atom Plasma: KSplash reads this screen's palette and pre-blurred backdrop (_glassFull) with QML's
+KSPLASH_DROPIN_TEXT = """# Atom Desktop: KSplash reads this screen's palette and pre-blurred backdrop (_glassFull) with QML's
 # XMLHttpRequest instead of falling back to cat subprocesses at login.
 [Service]
 Environment=QML_XHR_ALLOW_FILE_READ=1
@@ -157,7 +157,8 @@ class Plan:
             cur = None
         if cur == text:
             return
-        if cur is not None and ours_marker and ours_marker not in cur:
+        marks = (ours_marker,) if isinstance(ours_marker, str) else ours_marker or ()
+        if cur is not None and marks and not any(m in cur for m in marks):   # (a tuple: older names count too)
             self.blocked.append(f"{path} exists and isn't ours")
             return
         self.done.append(f"write {path}")
@@ -297,8 +298,8 @@ def install(dry=False):
         p.link(link, src)
     for f in sorted((ROOT / "systemd").glob("*.service")) + sorted((ROOT / "systemd").glob("*.timer")):
         p.link(UNITS / f.name, f)
-    p.write(DROPIN, DROPIN_TEXT, ours_marker="Atom Plasma")
-    p.write(KSPLASH_DROPIN, KSPLASH_DROPIN_TEXT, ours_marker="Atom Plasma")
+    p.write(DROPIN, DROPIN_TEXT, ours_marker=("Atom Desktop", "Atom Plasma"))
+    p.write(KSPLASH_DROPIN, KSPLASH_DROPIN_TEXT, ours_marker=("Atom Desktop", "Atom Plasma"))
     if native_stale():                  # (missing, or a pull brought new sources)
         p.run(str(ROOT / "pkg/atom-native/build.sh"))
     if caps.feature("gamepad", cfg) and pad_im_stale():     # (also sets it as KWin's input method, if none is)

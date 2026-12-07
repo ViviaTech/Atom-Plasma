@@ -6,7 +6,7 @@ import Rice
 // <repo>/modules/<id>/module.json and ~/.config/atom-plasma/modules/<id>/module.json.
 // Every module renders its master toggle plus its declared config schema automatically
 // (bool toggles, choice chip rows with optional colour dots) so users can drop in their own
-// standalone modules (ChatGPT, Grok, Codex, ...) without editing Atom Plasma core.
+// standalone modules (ChatGPT, Grok, Codex, ...) without editing Atom core.
 Column {
     id: mm
     required property Item studio

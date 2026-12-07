@@ -1,4 +1,4 @@
-"""Wallpaper -> palette for Atom Plasma (palette v2).
+"""Wallpaper -> palette for Atom (palette v2).
 
 analyse() reads the wallpaper itself in OKLab: mean lightness and chroma, how much of it is vivid, its
 hue and k colour clusters. mood_of() names its character (neon / soft / light / void / graphite) and

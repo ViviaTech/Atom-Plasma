@@ -1,6 +1,6 @@
-# Atom Plasma: the keyboards go dark while every screen is off and come back as they were (rgb.py watch).
+# Atom: the keyboards go dark while every screen is off and come back as they were (rgb.py watch).
 [Unit]
-Description=Atom Plasma keyboard lighting: dark while the screens are off
+Description=Atom keyboard lighting: dark while the screens are off
 PartOf=graphical-session.target
 After=graphical-session.target
 

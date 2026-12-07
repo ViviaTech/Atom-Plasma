@@ -2,7 +2,7 @@
 # glimpse-kwin.sh bring <window-uuid> <output>
 # Moves a window to an output, unminimizes and focuses it, through a one-shot KWin script
 # (the task model can activate windows but cannot send them to another screen). The script is run and
-# unloaded by Atom Plasma's kwin-run.py, the one helper for one-shot KWin scripts.
+# unloaded by Atom's kwin-run.py, the one helper for one-shot KWin scripts.
 set -eu
 [ "${1:-}" = bring ] || exit 2
 uuid=${2:-}; output=${3:-}

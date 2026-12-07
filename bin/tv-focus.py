@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Atom Plasma: TV focus mode. Disables every non-TV display via kscreen-doctor so the TV takes the stage
+"""Atom: TV focus mode. Disables every non-TV display via kscreen-doctor so the TV takes the stage
 (real hardware standby on the desk monitors, no wake-on-input, cursor confined to the TV), then restores the
 exact multi-monitor layout and window placements when you exit.
 

@@ -1,4 +1,4 @@
-"""Atom Plasma's versions and release channels (semver with a pre-release tag for the channel):
+"""Atom's versions and release channels (semver with a pre-release tag for the channel):
 
     1.2.0           stable          (a stable fix: 1.2.1)
     1.3.0-beta.2    beta            the next features, nearly ready

@@ -1,7 +1,7 @@
-# Atom Plasma: every screen gets the whole rice when screens are plugged in, unplugged or rearranged
+# Atom: every screen gets the whole rice when screens are plugged in, unplugged or rearranged
 # (displayd.py -> rice.py screens-changed), and the battery saver ends when the charger comes back.
 [Unit]
-Description=Atom Plasma display watcher
+Description=Atom display watcher
 PartOf=graphical-session.target
 After=graphical-session.target plasma-plasmashell.service
 

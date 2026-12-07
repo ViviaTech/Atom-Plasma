@@ -3,7 +3,7 @@ import QtQuick.Effects
 import Rice
 
 // The jewel as a chip: the launcher's own accent object (accent fill, no sheen: the rice's rule) carrying
-// Atom Plasma's mark (Emblem: its satellites swing once under the pointer). It leads the launcher's top bar
+// Atom's mark (Emblem: its satellites swing once under the pointer). It leads the launcher's top bar
 // as its home button, and it's what flies between the bar and there as the launcher opens and closes.
 // Under the pointer it speaks the launcher's focus language: the white ring.
 Rectangle {

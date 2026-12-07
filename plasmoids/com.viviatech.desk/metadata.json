@@ -11,9 +11,9 @@
         "Icon": "preferences-desktop-wallpaper",
         "Id": "com.viviatech.desk",
         "License": "GPL-3.0-or-later",
-        "Name": "Atom Plasma Desk",
+        "Name": "Atom Desk",
         "Version": "1.0",
-        "Website": "https://viviatechnologies.com/atomplasma/"
+        "Website": "https://viviatechnologies.com/atom/"
     },
     "X-Plasma-API-Minimum-Version": "6.0"
 }

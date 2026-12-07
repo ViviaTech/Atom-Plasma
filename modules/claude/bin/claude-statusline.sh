@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Claude Code's status line for Atom Plasma: shows the model and the usage limits, and keeps the limits in
+# Claude Code's status line for Atom: shows the model and the usage limits, and keeps the limits in
 # ~/.cache/claude-usage.json for the bar's Claude island (its rings and Clawd's tiredness watch that file).
 # When the numbers move, the island's alerts.py sends the 80% / 95% notifications, in the background.
 #

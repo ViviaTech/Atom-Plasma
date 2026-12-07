@@ -1,4 +1,4 @@
-"""What every part of Atom Plasma shares: its folders, settings.json, writing files safely, running
+"""What every part of Atom shares: its folders, settings.json, writing files safely, running
 commands (failures go to the log), the log itself, template filling and finding font files."""
 import fcntl
 import functools

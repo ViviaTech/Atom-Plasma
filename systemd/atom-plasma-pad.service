@@ -1,7 +1,7 @@
-# Atom Plasma: a game controller drives the desktop (bin/pad.py: the pointer, scrolling, keys, the launcher, the
+# Atom: a game controller drives the desktop (bin/pad.py: the pointer, scrolling, keys, the launcher, the
 # on-screen keyboard; games get the controller to themselves).
 [Unit]
-Description=Atom Plasma game controller: the desktop from the couch
+Description=Atom game controller: the desktop from the couch
 PartOf=graphical-session.target
 After=graphical-session.target plasma-plasmashell.service
 

@@ -4,7 +4,7 @@ Checks the version is a real one and newer than this build, the tree is clean an
 "## Unreleased" section; then sets atom/__init__.py's __version__, dates the changelog section, commits
 "Release VERSION" and makes the annotated tag vVERSION whose message the updater reads:
 
-    Atom Plasma 1.2.0
+    Atom Desktop 1.2.0
     Critical: yes             (only with --critical: everyone below it is asked to update now)
     Summary: one line for the notification
 
@@ -47,7 +47,7 @@ def main(args):
     r = git("commit", "-q", "-m", f"Release {v}", "--", "atom/__init__.py", "CHANGELOG.md")
     if r.returncode:
         sys.exit("commit failed: " + (r.stderr or r.stdout).strip())
-    msg = f"Atom Plasma {v}\n\n" + ("Critical: yes\n" if critical else "") + (f"Summary: {summary}\n" if summary else "")
+    msg = f"Atom Desktop {v}\n\n" + ("Critical: yes\n" if critical else "") + (f"Summary: {summary}\n" if summary else "")
     r = git("tag", "-a", v.tag, "-m", msg)
     if r.returncode:
         sys.exit("tag failed: " + (r.stderr or r.stdout).strip())

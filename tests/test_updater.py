@@ -49,7 +49,7 @@ class Updater(unittest.TestCase):
             init.write_text(__import__("re").sub(r'__version__ = "[^"]+"', f'__version__ = "{v}"', init.read_text()))
             git(src, "add", "-A")
             git(src, "commit", "-q", "-m", f"Release {v}")
-            git(src, "tag", "-a", f"v{v}", "-m", f"Atom Plasma {v}\n\n{msg}")
+            git(src, "tag", "-a", f"v{v}", "-m", f"Atom Desktop {v}\n\n{msg}")
         release("1.1.0")
         release("1.1.1", "Critical: yes\nSummary: Fixes a hole.")
         release("1.2.0-beta.1", "Summary: New things.")

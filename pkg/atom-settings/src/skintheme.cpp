@@ -444,7 +444,7 @@ QString SkinTheme::buildGlassSchemeText(const QJsonObject &pal) const
     out << QString()
         << QStringLiteral("[General]")
         << QStringLiteral("ColorScheme=AtomGlass")
-        << QStringLiteral("Name=Atom Plasma (Glass)")
+        << QStringLiteral("Name=Atom Desktop (Glass)")
         << QStringLiteral("accentActiveTitlebar=false")
         << QStringLiteral("accentInactiveTitlebar=false")
         << QStringLiteral("shadeSortColumn=true")

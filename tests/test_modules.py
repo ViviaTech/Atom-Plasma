@@ -497,14 +497,14 @@ class NamespaceMigrationAndBranding(unittest.TestCase):
             kp = json.loads((d / "metadata.json").read_text())["KPlugin"]
             self.assertEqual(kp["Id"], d.name)
             self.assertEqual(kp["Authors"], [{"Name": "ViVia Technologies"}])
-            self.assertEqual(kp["Website"], "https://viviatechnologies.com/atomplasma/")
+            self.assertEqual(kp["Website"], "https://viviatechnologies.com/atom/")
 
         lnf_dirs = [d for d in (ROOT / "lnf").iterdir() if d.is_dir()]
         self.assertEqual([d.name for d in lnf_dirs], ["com.viviatech.rice"])
         kp = json.loads((lnf_dirs[0] / "metadata.json").read_text())["KPlugin"]
         self.assertEqual(kp["Id"], "com.viviatech.rice")
         self.assertEqual(kp["Authors"], [{"Name": "ViVia Technologies"}])
-        self.assertEqual(kp["Website"], "https://viviatechnologies.com/atomplasma/")
+        self.assertEqual(kp["Website"], "https://viviatechnologies.com/atom/")
 
         if (ROOT / ".git").exists():
             tokens = [base64.b64decode(b).decode() for b in (b"emlub3h4", b"c2FtaXI=")]

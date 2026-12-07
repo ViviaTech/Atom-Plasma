@@ -2,6 +2,29 @@
 
 ## Unreleased
 
+**Atom Desktop**
+- Atom Plasma is now Atom Desktop: a desktop shell built on KDE Plasma. The new name says what Atom is and drops
+  "Plasma", which is KDE's own product name. Nothing moves on your machine: same folder, same `rice.py`, same
+  settings. The repository is now github.com/ViviaTech/atom-desktop (old links forward) and the website
+  viviatechnologies.com/atom.
+- The `atom` command: `atom doctor`, `atom random`, `atom displays`... the same commands as `rice.py`.
+- Modules come in three tiers: Core; Native (controller, TV focus, tiling, battery saver, keyboard lights, boot and
+  login theme, room) and Optional (Claude, Gemini, Voice Agent, update check), plus your own drop-ins in
+  `~/.config/atom-plasma/modules/`.
+
+**Atom Settings (new)**
+- System Settings in Atom's glass: KDE's own settings pages in an Atom window, Atom's pages first, an explicit
+  Apply with a confirmation when you leave unsaved changes, and a new Displays page (drag the screens on a desk
+  map; a change reverts by itself after 15 seconds unless you keep it).
+
+**TV focus mode (new)**
+- `tv-focus on` keeps only the TV lit and tucks the other screens' windows away; `tv-focus off` brings back the
+  exact layout and every window. Unplugging the TV brings the desk screens back by themselves.
+
+**Fixes**
+- Switching between long sections of the Theme page no longer crashes the desktop.
+- The Atom launcher's size slider scales the whole layout evenly.
+
 **Voice Agent (new module, off by default)**
 - "Hey Jarvis" from anywhere: a spoken assistant that checks the system, controls media and volume, looks at the
   screen, sets timers, searches the web and does anything Claude Code can, because it runs as a Claude Code session

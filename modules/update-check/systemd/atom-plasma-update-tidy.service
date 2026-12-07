@@ -1,8 +1,8 @@
-# Atom Plasma: hourly upkeep for the update check (update-check.py --tidy): puts away the desktop Clawd's
+# Atom: hourly upkeep for the update check (update-check.py --tidy): puts away the desktop Clawd's
 # update notice once its packages are installed, and retries a 20:00 check that failed or waited for
 # Claude usage, until midnight.
 [Unit]
-Description=Atom Plasma update check upkeep
+Description=Atom update check upkeep
 After=network-online.target
 
 [Service]

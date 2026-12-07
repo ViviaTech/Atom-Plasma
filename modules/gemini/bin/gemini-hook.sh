@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Antigravity lifecycle hook for Atom Plasma's Gemini module: writes ~/.cache/gemini/activity.json
+# Antigravity lifecycle hook for Atom's Gemini module: writes ~/.cache/gemini/activity.json
 # ({"event", "tool", "model", "ts"}), which qml/Rice/GeminiActivity.qml watches to trigger the
 # soft gravity waves around the Gemini star.
 #

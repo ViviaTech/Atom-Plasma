@@ -1,6 +1,6 @@
-# Atom Plasma: Atom Manager looks for releases once a day (and after a missed day, a while after login).
+# Atom: Atom Manager looks for releases once a day (and after a missed day, a while after login).
 [Unit]
-Description=Atom Manager: look for Atom Plasma releases daily
+Description=Atom Manager: look for Atom releases daily
 
 [Timer]
 OnCalendar=daily

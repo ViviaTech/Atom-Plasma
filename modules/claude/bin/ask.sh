@@ -21,7 +21,7 @@ case "$1" in
         cat >/dev/null 2>&1
         [ -f "$F" ] || exit 0
         jq -c 'select((.ack // 0) == 0) | {hookSpecificOutput: {hookEventName: "UserPromptSubmit", additionalContext:
-            ("An Atom Plasma check-in is still open (Clawd shows a \"!\" on the bars and the desktop; raised with ask.sh): \""
+            ("An Atom check-in is still open (Clawd shows a \"!\" on the bars and the desktop; raised with ask.sh): \""
              + .msg + "\". If the user has answered or settled it, in chat or otherwise, clear it with ~/.config/plasma-rice/modules/claude/bin/ask.sh --clear.")}}' \
             "$F" 2>/dev/null
         exit 0 ;;

@@ -179,7 +179,7 @@ Column {
                         Rectangle { x: dc.d(46); y: dc.d(30); width: dc.d(54); height: dc.d(6); radius: dc.d(3); color: C.alpha(dc.lk.tertiary, 0.45) }
                     }
 
-                    // Authentic bottom-flush Atom Plasma notch bar: [Launcher jewel] [Tasks] ... [Status + Clock]
+                    // Authentic bottom-flush Atom notch bar: [Launcher jewel] [Tasks] ... [Status + Clock]
                     Item {
                         id: barRow
                         function id_(px) { return px * ic.picW / 286 }
