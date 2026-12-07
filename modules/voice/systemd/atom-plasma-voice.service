@@ -1,8 +1,8 @@
-# Atom Plasma Voice Agent (modules/voice): listens for "hey Jarvis", talks through Claude, hands real work to
+# Atom Voice Agent (modules/voice): listens for "hey Jarvis", talks through Claude, hands real work to
 # Claude Code. Runs outside plasmashell so it still answers when the shell has crashed. The first start sets
 # up its venv and models (~1 GB, logged to the journal).
 [Unit]
-Description=Atom Plasma Voice Agent
+Description=Atom Voice Agent
 PartOf=graphical-session.target
 After=graphical-session.target pipewire.service wireplumber.service pipewire-pulse.service
 

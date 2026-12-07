@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Atom Plasma Voice Agent: launcher and command line (stdlib only, runs on the system Python).
+"""Atom Voice Agent: launcher and command line (stdlib only, runs on the system Python).
 
     atom-voice run              the service's entry: set up the venv and models if needed, then start the agent
     atom-voice setup            the same setup, in a terminal with progress, without starting the agent
@@ -200,7 +200,7 @@ def send(cmd, **kw):
 def enable():
     DESKTOP.parent.mkdir(parents=True, exist_ok=True)
     DESKTOP.write_text(
-        "[Desktop Entry]\nType=Application\nName=Talk to the Voice Agent\nComment=Atom Plasma voice agent: listen now\n"
+        "[Desktop Entry]\nType=Application\nName=Talk to the Voice Agent\nComment=Atom voice agent: listen now\n"
         f"Exec=/usr/bin/python3 {MODULE / 'bin/atom-voice'} wake\nIcon=audio-input-microphone\nNoDisplay=true\n"
         "X-AtomPlasma=true\n")
     rc = HOME / ".config/kglobalshortcutsrc"

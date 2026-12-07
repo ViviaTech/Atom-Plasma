@@ -1,5 +1,5 @@
 """Where the voice agent keeps things, and its settings (settings.json modules.voice.config over module.json's
-defaults, through Atom Plasma's own module registry)."""
+defaults, through Atom's own module registry)."""
 import json
 import os
 import subprocess

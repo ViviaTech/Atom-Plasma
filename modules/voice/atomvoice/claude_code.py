@@ -102,7 +102,7 @@ def tool_list():
     return [
         _tool("check_system",
               "Instant read-only look at the machine. Areas: overview (load, memory, failed units, shell, GPU, disk), "
-              "desktop (plasmashell and KWin health, Atom Plasma's doctor), audio, gpu, network, disk, errors (recent "
+              "desktop (plasmashell and KWin health, Atom's doctor), audio, gpu, network, disk, errors (recent "
               "journal errors and crashes), processes (what's using CPU and memory), updates.",
               {"area": {"type": "string", "enum": list(tools.AREAS)}}, ["area"]),
         _tool("desktop_action",
