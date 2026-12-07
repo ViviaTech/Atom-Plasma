@@ -11,6 +11,9 @@
     "atom-plasma-voice.service"
   ],
   "setup": "bin/atom-voice",
+  "ui": {
+    "bar_qml": "qml/AtomVoice/Horizon.qml"
+  },
   "config": [
     {
       "key": "voice",
@@ -132,6 +135,13 @@
       "type": "bool",
       "default": true,
       "desc": "Soft tones when it starts and stops listening."
+    },
+    {
+      "key": "horizon",
+      "label": "Light on the bar",
+      "type": "bool",
+      "default": true,
+      "desc": "A thin light on the bar while you talk with it: it opens when it hears its name, swells with its voice as it answers, and fades when the conversation ends."
     },
     {"key": "name", "label": "Name", "type": "string", "default": "Jarvis",
      "desc": "What it calls itself, and the word that wakes it: just say the name, no “hey” needed. Jarvis is the exception: it keeps its trained “hey Jarvis” model."},

@@ -29,7 +29,7 @@ import time
 import numpy as np
 
 from . import config
-from .audio import FRAME, RATE, Ducker, Mic, Speaker, chime, pick_source, source_muted
+from .audio import FRAME, RATE, Ducker, Mic, Speaker, chime, loudness, pick_source, source_muted
 from .brain import Brain
 from .claude_code import CodeBrain
 from .ears import Spotter, Stt, Turn, Vad, Wake
@@ -96,6 +96,8 @@ class Agent:
         self.muted = False
         self.no_key = False
         self.state_out = ""
+        self.speech = None              # the speech clip playing now: {t0, hz, env} (the bar's light follows it)
+        self.speaker.on_clip = self._on_clip
         config.RUNTIME.mkdir(parents=True, exist_ok=True)
 
     # ---------------------------------------------------------------- the hearing loop (main thread)
@@ -717,6 +719,13 @@ class Agent:
                 self.voice = v
                 self.mouth.voice = v
 
+    def _on_clip(self, tag, samples, rate):
+        """The speaker started a clip, or ran dry: say so in the state file at once (it said "speaking" only at
+        the next 2 s housekeeping), with the speech's loudness so the bar's light can follow the voice."""
+        self.speech = ({"t0": round(time.time(), 3), "hz": 20, "env": loudness(samples, rate, 20)}
+                       if tag == "speech" else None)
+        self._set_state()
+
     def _set_state(self, **extra):
         with self.lock:
             mode = self.mode
@@ -726,6 +735,7 @@ class Agent:
                "no_key": self.no_key, "engine": self.brain.engine, "models": "loaded" if self.heavy.is_set() else
                "loading" if self.loading else "unloaded", "heard": self.heard, "said": self.said,
                "jobs": self.jobs.summary(),
+               "speech": self.speech if state == "speaking" else None,
                "ts": time.time()}
         text = json.dumps(doc)
         with STATE_LOCK:

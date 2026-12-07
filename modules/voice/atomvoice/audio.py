@@ -96,10 +96,28 @@ class Mic:
         return bool(self.stream and self.stream.active)
 
 
+def loudness(samples, rate, hz=20):
+    """A clip's loudness `hz` times a second, 0..1 (RMS per step over the clip's loudest step, eased so quiet
+    syllables still show): the bar's light follows the voice with it (Horizon.qml)."""
+    x = np.asarray(samples, np.float32)
+    step = max(1, int(rate) // hz)
+    n = len(x) // step
+    if n == 0:
+        return []
+    rms = np.sqrt(np.mean(x[:n * step].reshape(n, step) ** 2, axis=1))
+    peak = float(rms.max())
+    if peak <= 1e-6:
+        return [0.0] * n
+    return [round(float(v), 2) for v in (rms / peak) ** 0.6]
+
+
 class Speaker:
-    """Clips play in order on one thread. `stop()` empties the queue and cuts the clip playing now."""
+    """Clips play in order on one thread. `stop()` empties the queue and cuts the clip playing now.
+    `on_clip(tag, samples, rate)` hears of each clip as it starts, and `on_clip(None, None, 0)` once the queue
+    runs dry (the state file says "speaking" at once instead of at the next housekeeping)."""
 
     def __init__(self):
+        self.on_clip = None
         self.q = queue.Queue()
         self._cut = threading.Event()
         self._idle = threading.Event()
@@ -123,6 +141,13 @@ class Speaker:
     def busy(self):
         return not self._idle.is_set()
 
+    def _tell(self, tag, samples, rate):
+        if self.on_clip:
+            try:
+                self.on_clip(tag, samples, rate)
+            except Exception as e:                  # (only the bar's light: never worth stopping the voice)
+                log.warning("on_clip failed: %s", e)
+
     def wait(self, timeout=None):
         return self._idle.wait(timeout)
 
@@ -130,12 +155,13 @@ class Speaker:
         stream, stream_rate, idle_since = None, 0, time.monotonic()
         while True:
             try:
-                samples, rate, _ = self.q.get(timeout=0.25)
+                samples, rate, tag = self.q.get(timeout=0.25)
             except queue.Empty:
                 if self.q.empty():
                     if not self._idle.is_set():
                         self.last_end = time.monotonic()
-                    self._idle.set()
+                        self._idle.set()
+                        self._tell(None, None, 0)
                 if stream and time.monotonic() - idle_since > 3:
                     stream.close()                  # (an open stream keeps a Bluetooth headset awake)
                     stream = None
@@ -152,6 +178,7 @@ class Speaker:
                     stream_rate = rate
                     stream.write(np.zeros(int(rate * 0.04), np.float32))   # (wakes a sleeping sink cleanly)
                 self.playing_since = time.monotonic()
+                self._tell(tag, samples, rate)
                 step = rate // 20                    # 50 ms writes: stop() lands within one
                 for i in range(0, len(samples), step):
                     if self._cut.is_set():
@@ -166,6 +193,7 @@ class Speaker:
             if self.q.empty():
                 self.last_end = time.monotonic()
                 self._idle.set()
+                self._tell(None, None, 0)
 
 
 class Ducker:

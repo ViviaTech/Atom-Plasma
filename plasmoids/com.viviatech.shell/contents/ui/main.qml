@@ -152,6 +152,49 @@ PlasmoidItem {
             barH: root.Window.window ? root.Window.window.height : 0
         }
     }
+    // Optional modules' bar components (manifest `ui.bar_qml`, listed in the palette's `_bar.overlays`): one per
+    // bar while its module is on (Prefs: live), handed this bar's screen, its thickness, how high its islands
+    // reach from the screen's bottom edge (their top line), its look (docked) and its palette. Core never names
+    // a module: what each draws (its own layer-shell windows) is the module's business.
+    readonly property string barOverlaysKey: JSON.stringify(barPal.values._bar && barPal.values._bar.overlays ? barPal.values._bar.overlays : [])
+    readonly property var barOverlays: JSON.parse(barOverlaysKey)      // (a new array only when the list changes)
+    property real islandH: 0
+    function measureIslands() {
+        const l = root.panelLayout, w = root.Window.window
+        if (!l || !w) return
+        const top = l.mapToItem(null, 0, 0).y
+        const h = Math.max(0, w.height - top)
+        if (Math.abs(h - islandH) > 0.01) islandH = h
+    }
+    Connections {
+        target: root.panelLayout
+        function onHeightChanged() { Qt.callLater(root.measureIslands) }
+        function onYChanged() { Qt.callLater(root.measureIslands) }
+    }
+    Connections {
+        target: root.Window.window
+        function onHeightChanged() { Qt.callLater(root.measureIslands) }
+    }
+    onPanelLayoutChanged: Qt.callLater(measureIslands)
+    onDockedChanged: Qt.callLater(measureIslands)
+    Repeater {
+        model: root.myScreen ? root.barOverlays : []
+        delegate: Loader {
+            required property var modelData
+            active: !!modelData.qml && Prefs.moduleEnabled(modelData.id, modelData["default"] !== false)
+            source: active ? "file://" + modelData.qml : ""
+            onLoaded: {
+                const it = item
+                if (!it) return
+                if ("screenObj" in it) it.screenObj = Qt.binding(() => root.myScreen)
+                if ("barH" in it) it.barH = Qt.binding(() => root.Window.window ? root.Window.window.height : 0)
+                if ("islandH" in it) it.islandH = Qt.binding(() => root.islandH)
+                if ("docked" in it) it.docked = Qt.binding(() => root.docked)
+                if ("pal" in it) it.pal = barPal
+                root.measureIslands()
+            }
+        }
+    }
     // the power overlay: every screen blurs, the actions come up on the one it was opened from
     Instantiator {
         model: root.myScreen ? [root.myScreen] : []

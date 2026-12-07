@@ -21,6 +21,12 @@
 - `tv-focus on` keeps only the TV lit and tucks the other screens' windows away; `tv-focus off` brings back the
   exact layout and every window. Unplugging the TV brings the desk screens back by themselves.
 
+**Voice Agent**
+- A light on the bar while you talk with it: a thin line opens on the islands' top edge when it hears its name,
+  swells and brightens with its own voice as it answers, and draws back and fades when the conversation ends.
+  Nothing shows (or runs) the rest of the time. Turn it off with the module's "Light on the bar" option.
+- Modules can now put their own component on the bar (`ui.bar_qml` in module.json).
+
 **Fixes**
 - Switching between long sections of the Theme page no longer crashes the desktop.
 - The Atom launcher's size slider scales the whole layout evenly.

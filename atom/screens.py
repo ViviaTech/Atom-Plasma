@@ -311,6 +311,7 @@ def apply_screens(ss, cfg, fallback):
     theme_name = presets.current_theme(ss, ovs)
     desk_mods = modules.desk_flags(cfg)
     desk_ovs = modules.desk_overlays(cfg)
+    bar = {"overlays": modules.bar_overlays()}         # modules' bar components (com.viviatech.shell loads them)
     for s in ss:
         img = Path(s["image"]) if s["image"] else None
         is_media = s["name"] == music
@@ -320,7 +321,7 @@ def apply_screens(ss, cfg, fallback):
             "overlays": desk_ovs if is_media else [],
             "theme": theme_name,
         }
-        p = screen_palette(s, img, cfg, ovs.get(s["id"]), fallback, desk)
+        p = dict(screen_palette(s, img, cfg, ovs.get(s["id"]), fallback, desk), _bar=bar)
         util.write_if_changed(STATE / f"palette-{s['name']}.json", json.dumps(p, indent=2) + "\n")
         pals[s["screen"]] = p
     try:
