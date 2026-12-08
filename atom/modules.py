@@ -569,8 +569,21 @@ def _parse_json_stdout(res):
 
 
 def _sync_units(mod, on):
+    # `systemctl disable` on a linked unit removes the link itself, so switching a module back on links
+    # its unit files again (as `rice.py install` does), else the enable below would find nothing
+    units_dir = HOME / ".config/systemd/user"
+    if on:
+        relinked = False
+        for src in mod.get("systemd_paths") or ():
+            dst = units_dir / Path(src).name
+            if not dst.exists() and not dst.is_symlink():
+                units_dir.mkdir(parents=True, exist_ok=True)
+                dst.symlink_to(src)
+                relinked = True
+        if relinked:
+            util.run("systemctl", "--user", "daemon-reload", quiet=True, timeout=15)
     for u in mod["systemd"]:
-        unit_file = HOME / ".config/systemd/user" / u
+        unit_file = units_dir / u
         if not unit_file.exists():
             continue
         util.run("systemctl", "--user", "enable" if on else "disable", "--now", u, quiet=True, timeout=15)
