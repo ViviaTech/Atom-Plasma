@@ -2,6 +2,7 @@ import QtQuick
 import QtQuick.Window
 import org.kde.layershell as LayerShell
 import Atom
+import Atom.Native
 import Rice
 
 // The opened band of one screen: the resting band grows down into it (its lower lip turning to
@@ -46,11 +47,18 @@ Window {
         g.hoverTile = null; g.bandHovered = false; g.dropHovered = false
     }
 
-    // Stays mapped (above the strip, which maps first), so opening never waits for the window to come
-    // up (~70 ms the first time). While closed it draws nothing: the band's material has no height and
-    // everything else has faded out. Over a fullscreen window it only maps while open, so nothing sits
-    // on top of a game.
+    // Mapped ahead of an opening, so that never waits for the window to come up (~70 ms), and above the strip
+    // (which maps first): on the screens where the pointer can get to it (Shell.near: it says so as the pointer
+    // crosses over) and under the strip's pointer. Elsewhere it unmaps after a moment and gives its graphics back,
+    // as a surface this wide costs a render thread and its buffers. While closed it draws nothing: the band's
+    // material has no height and everything else has faded out. Over a fullscreen window it only maps while open,
+    // so nothing sits on top of a game.
     readonly property bool drawn: morph > 0 || g.shelfOpen
+    readonly property bool wanted: g.shelfOpen || g.stripHovered || (!g.fsMode && Shell.near(modelData.name))
+    onWantedChanged: {
+        if (wanted) Qt.callLater(mapIfWanted)       // (later: a fullscreen window just gone starts `remap` first)
+        else unmap.restart()
+    }
     onVisibleChanged: if (Shell.debug) console.warn("ATOM glimpse shelf", modelData.name, "mapped", visible, Date.now() % 100000)
     function ensureMapped() {
         unmap.stop()
@@ -59,17 +67,19 @@ Window {
             g.shelfMapped = true
         }
     }
+    function mapIfWanted() { if (wanted && !remap.running) ensureMapped() }
     Timer {
         id: unmap
-        interval: 1000
+        interval: shelfWin.g.fsMode ? 1000 : 4000
         onTriggered: {
-            if (!shelfWin.g.fsMode || shelfWin.g.shelfOpen || shelfWin.morph > 0) return
+            if (shelfWin.wanted || shelfWin.morph > 0) return
             shelfWin.visible = false
             shelfWin.g.shelfMapped = false
         }
     }
+    WindowRest { window: shelfWin; resting: !shelfWin.visible }
     // after a fullscreen window: map again once the strip is back, so this one lands above it
-    Timer { id: remap; interval: 150; onTriggered: if (!shelfWin.g.fsMode) shelfWin.ensureMapped() }
+    Timer { id: remap; interval: 150; onTriggered: shelfWin.mapIfWanted() }
     Component.onCompleted: remap.start()
 
     Connections {
@@ -109,7 +119,7 @@ Window {
     SequentialAnimation {
         id: closeMorph
         NumberAnimation { target: shelfWin; property: "morph"; to: 0; duration: Tokens.fast; easing.type: Easing.OutCubic }
-        ScriptAction { script: if (!shelfWin.g.shelfOpen && shelfWin.g.fsMode) unmap.restart() }
+        ScriptAction { script: if (!shelfWin.wanted) unmap.restart() }
     }
 
     // ------------------------------------------------------------------ the label tab

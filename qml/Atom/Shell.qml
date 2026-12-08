@@ -75,6 +75,13 @@ QtObject {
     // the screen the shell's things open on (the launcher, the clipboard, notification cards): where the
     // islands are, else the active window's screen, else `fallback`
     function home(fallback) { return (bar && bar.screen) || Windows.activeScreen || fallback || "" }
+    // A screen where something may be wanted any moment: the pointer's (KWin says so as soon as it crosses over),
+    // the islands' and the active window's; every screen until KWin has spoken. Surfaces that only answer there
+    // stay unmapped elsewhere: each costs a render thread and its buffers.
+    function near(screenName) {
+        return !bar || !bar.pointer || bar.pointer === screenName || bar.screen === screenName
+            || Windows.activeScreen === screenName
+    }
     onBarChanged: if (debug) console.warn("ATOM bar", JSON.stringify(bar))
     // one set of pins on every bar (Glimpse): the last list a bar changed to, the others follow
     property var pins: null

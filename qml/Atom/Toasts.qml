@@ -29,6 +29,7 @@ Item {
         return ""
     }
     readonly property bool here: home === screenName || (home === "" && screenName !== "")
+    readonly property bool busy: here && popups.count > 0       // cards to show: the window must be up
 
     NM.Settings { id: settings }
     NM.Notifications {

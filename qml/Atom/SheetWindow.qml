@@ -4,11 +4,15 @@ import org.kde.layershell as LayerShell
 import Atom.Native
 import Rice
 
-// One screen's shell surface: a transparent layer-shell window over the whole screen that stays mapped
-// (mapping one takes ~50 ms, switching its input mask ~1 ms), drawing the morphing sheet. Only the sheet
-// takes the pointer (InputMask): clicks anywhere else reach the windows below, and the sheet, which takes
-// the keyboard while open, closes when it loses it. KWin blurs what's behind the sheet's exact shape.
-// It steps aside while a fullscreen window covers the screen, so games keep direct scan-out.
+// One screen's shell surface: a transparent layer-shell window over the whole screen that is already mapped
+// when it's asked for something (mapping one takes ~50 ms, switching its input mask ~1 ms), drawing the morphing
+// sheet. Only the sheet takes the pointer (InputMask): clicks anywhere else reach the windows below, and the
+// sheet, which takes the keyboard while open, closes when it loses it. KWin blurs what's behind the sheet's
+// exact shape. It steps aside while a fullscreen window covers the screen, so games keep direct scan-out.
+// It's mapped only where it can be needed, as a full-screen surface costs a render thread and its screen's
+// buffers: near the pointer (Shell.near: it maps as the pointer arrives, before anything there can be clicked),
+// or with a panel, cards or the on-screen keyboard on it; and a while after, so crossing back and forth maps
+// nothing. Unmapped, it gives its graphics back (WindowRest).
 Window {
     id: win
     required property var screenObj                 // the Qt screen it covers
@@ -24,7 +28,17 @@ Window {
     transientParent: null
     color: "transparent"
     flags: Qt.FramelessWindowHint
-    visible: !!screenObj && !Windows.isFullscreen(screenName) && !handingBack
+    visible: !!screenObj && !Windows.isFullscreen(screenName) && !handingBack && kept
+    readonly property bool needed: Shell.near(screenName) || mine || sheet.phase !== "closed" || toasts.busy
+                                   || osk.wanted || osk.shown
+    property bool kept: true
+    onNeededChanged: {
+        if (needed) { linger.stop(); kept = true }
+        else linger.restart()
+    }
+    Component.onCompleted: if (!needed) linger.restart()
+    Timer { id: linger; interval: 4000; onTriggered: win.kept = win.needed }
+    WindowRest { window: win; resting: !win.kept }
 
     LayerShell.Window.scope: "atom-shell"
     LayerShell.Window.layer: LayerShell.Window.LayerOverlay
