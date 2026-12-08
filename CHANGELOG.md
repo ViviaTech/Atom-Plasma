@@ -2,6 +2,17 @@
 
 ## Unreleased
 
+**Selectors**
+- The highlight that marks the focus is snappier: it no longer slides from item to item, it fades in where it
+  lands while the old one fades out round its own item. On the Theme page, Atom Manager, Games and in Atom Settings.
+- The sliding one is still there as "Glide": pick either on the Theme page (Launcher, then Selector, where each
+  card shows its style moving) or with `rice.py selector glide`.
+- Selectors are styles anyone can make: a folder in `~/.config/atom-plasma/selectors/` with a `Motion.qml` (and
+  optionally a `Mark.qml` for its own look). How: `qml/Rice/selectors/README.md`.
+- Fixed: on some screen sizes (the 1440p here) the Theme page's wallpaper grid drew one tile fewer per row than
+  the highlight walked, so the highlight landed on empty space.
+- Fixed: on Games, the banners after the eleventh stayed see-through, as if disabled.
+
 **A lighter shell**
 - Less memory and much less video memory, most of all on large screens: each shell window now gets a small
   texture atlas instead of one as big as its screen, and the panel and top-switcher windows exist only on the

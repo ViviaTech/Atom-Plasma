@@ -1,5 +1,6 @@
 import QtQuick
 import org.kde.kirigami as Kirigami
+import Atom
 import Rice
 
 // Atom's Games (the user, 2026-11-16: banners like the Epic launcher, more when the launcher is small; 2026-11-23:
@@ -39,6 +40,9 @@ Item {
     readonly property real cw: Math.min(room, fits >= 2 ? cwBase : Math.max(page.stage.d(260), (room - gap) / 2))
     readonly property int cols: Math.max(1, Math.min(5, Math.floor((room + gap) / Math.max(1, cw + gap) + 0.001)))   // (2 narrowed banners fit exactly)
     readonly property real ch: cw * 215 / 460
+    // the banners come in one after another as the page opens (atomT 0..1); the stagger stops at the 11th so every
+    // banner ends whole (past it they stayed see-through: Lutris read as disabled)
+    function introOf(i) { return M.clamp((page.stage.atomT - 0.25 - Math.min(i, 10) * 0.04) * 3) }
     Item {
         id: lib
         x: page.stage.side + page.stage.capWidth + page.stage.gamesGap
@@ -90,8 +94,10 @@ Item {
                 readonly property bool on: page.zone === "grid" && page.cur === index
                 width: page.cw; height: page.ch
                 scale: on ? 1.03 : 1
-                Behavior on scale { NumberAnimation { duration: Tokens.ms(300); easing.type: Easing.BezierSpline; easing.bezierCurve: Tokens.calmIn } }
-                opacity: M.clamp((page.stage.atomT - 0.25 - index * 0.04) * 3)
+                Behavior on scale { NumberAnimation { duration: Tokens.ms(gsel.settle); easing.type: Easing.BezierSpline; easing.bezierCurve: Tokens.calmIn } }
+                onScaleChanged: if (on) page.relens()          // (the selector stays round it as it grows)
+                Component.onCompleted: if (on) page.relensSoon()
+                opacity: page.introOf(index)
                 Kirigami.ShadowedRectangle {        // a game without a banner: its icon's colour
                     anchors.fill: parent; radius: page.stage.d(18)
                     visible: !card.g || !card.g.banner
@@ -114,19 +120,36 @@ Item {
                     border.width: 1; border.color: Qt.rgba(1, 1, 1, 0.1)
                     shadow.size: page.stage.d(30); shadow.yOffset: page.stage.d(12); shadow.color: Qt.rgba(0, 0, 0, 0.4)
                 }
-                Rectangle {     // the focus: a white ring and the accent's glow
+                Rectangle {     // under a pointer that hasn't taken the focus: a faint ring (the focus's is the selector)
                     anchors.fill: parent; anchors.margins: -page.stage.d(2); radius: page.stage.d(20)
                     color: "transparent"; border.width: Math.max(2, page.stage.d(2)); border.color: page.stage.look.fg
-                    opacity: card.on ? 1 : hm.containsMouse ? 0.45 : 0
+                    opacity: !card.on && hm.containsMouse ? 0.45 : 0
                     Behavior on opacity { NumberAnimation { duration: Tokens.ms(200) } }
-                    Rectangle { anchors.fill: parent; anchors.margins: -page.stage.d(10); radius: page.stage.d(28); z: -1; color: "transparent"
-                                border.width: page.stage.d(10); border.color: C.alpha(page.stage.look.primary, card.on ? 0.3 : 0) }
                 }
                 MouseArea { id: hm; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor
                     acceptedButtons: Qt.LeftButton | Qt.RightButton
                     onContainsMouseChanged: if (containsMouse && page.pointerMoved()) { page.zone = "grid"; page.cur = card.index }
                     onClicked: mouse => { page.cur = card.index; page.zone = "grid"
                         if (mouse.button === Qt.RightButton) page.options(card); else page.play() } }
+            }
+            // the focus (Rice Selector) in the grid's content (it scrolls with the banners, clipped as they are; a
+            // GridView keeps children declared in it for itself, hence `parent`): its glow under the banners (they sit
+            // at z 1), its ring over them; it comes in with the focused banner when the page opens
+            SelectorLayer {
+                parent: grid.contentItem
+                selector: gsel
+                z: 0.5
+                opacity: page.introOf(page.cur)
+                part: "glow"
+                glow: C.alpha(page.stage.look.primary, 0.5); blur: page.stage.d(14); spread: page.stage.d(2)
+            }
+            SelectorLayer {
+                parent: grid.contentItem
+                selector: gsel
+                z: 5
+                opacity: page.introOf(page.cur)
+                part: "ring"
+                ink: page.stage.look.fg; line: Math.max(2, page.stage.d(2))
             }
         }
     }
@@ -145,7 +168,21 @@ Item {
     function pointerMoved() { return Date.now() - lastMove < 120 && Date.now() > quietUntil }
 
     function setStore(i) { store = (i + stores.length) % stores.length; cur = 0 }
-    onCurChanged: grid.positionViewAtIndex(cur, GridView.Contain)       // (the row comes into view, eased)
+    onCurChanged: { grid.positionViewAtIndex(cur, GridView.Contain); relens() }     // (the row comes into view, eased)
+    onCwChanged: relensSoon()
+    onChChanged: relensSoon()
+    Connections { target: grid; function onCountChanged() { page.relensSoon() } }
+    // the focus's selector: on the focused banner while the focus is in the grid (a banner not made yet calls when it is)
+    Selector { id: gsel; style: Prefs.selectorStyle; unit: page.stage.d(1) }
+    Timer { id: relensTimer; interval: 0; onTriggered: page.relens() }
+    function relensSoon() { relensTimer.restart() }
+    function relens(how) {
+        const it = page.visible && page.zone === "grid" ? grid.itemAtIndex(page.cur) : null
+        if (!it) { gsel.hide(); return }
+        const m = page.stage.d(2) * it.scale
+        const r = it.mapToItem(grid.contentItem, 0, 0, it.width, it.height)
+        gsel.place({ x: r.x - m, y: r.y - m, w: r.width + 2 * m, h: r.height + 2 * m, radius: page.stage.d(20) * it.scale }, how || "key", grid, page.cur, true)
+    }
     function play() { if (game) page.stage.launch(game) }
     function options(card) { if (game && game.model) page.stage.launcher.menu.openFor(card || grid.currentItem, game.model, game.row) }
     function tool(i) {
@@ -172,7 +209,7 @@ Item {
         page.stage.capFocus = zone === "cap" ? btn : -1
     }
     onCaptionChanged: publish()
-    onZoneChanged: publish()
+    onZoneChanged: { publish(); relens() }
     onBtnChanged: publish()
     function install() {
         if (!page.stage) return
@@ -184,6 +221,7 @@ Item {
                              keys: [["← ↑ ↓ →", "Move"], ["Enter", "Play"], ["Menu", "Options"], ["PgUp PgDn", "Store"], ["Tab", "Pages"], ["Esc", "Close"]] }
     }
     onVisibleChanged: {
+        relens("jump")
         if (visible) { install(); publish() }
         else if (page.stage) page.stage.capFocus = -1
     }

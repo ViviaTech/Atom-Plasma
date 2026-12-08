@@ -41,6 +41,12 @@ Item {
         const v = value.launcher ? String(value.launcher.style || "") : ""
         return /^[a-z0-9-]+$/.test(v) ? v : "simplified"
     }
+    // the selector (the focus's highlight: the launcher's pages, Atom Settings): a style of Rice Selector, built in
+    // (fade, glide) or ~/.config/atom-plasma/selectors/<id>; rice.py selector NAME
+    readonly property string selectorStyle: {
+        const v = value.selector ? String(value.selector.style || "") : ""
+        return /^[a-z0-9-]+$/.test(v) ? v : "fade"
+    }
     readonly property real launcherSize: {
         const v = value.launcher ? Number(value.launcher.size) : 1
         return v > 0 ? Math.max(0.6, Math.min(2, v)) : 1

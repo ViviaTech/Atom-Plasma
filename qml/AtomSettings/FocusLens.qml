@@ -1,8 +1,8 @@
-// One focus lens for everything (keys, game controller, pointer):
-// rounded 2.5px ring in Skin.lens with soft Skin.primary glow, driven by 5 critically damped
-// Rice Springs (x, y, w, h, r; stiffness 19), clipped to the main/rail bands when scrolling.
+// One focus lens for everything (keys, game controller, pointer): a rounded 2.5px ring in Skin.lens with a soft
+// Skin.primary glow, moved by the Rice Selector's style (Prefs.selectorStyle: the launcher's too), clipped to the
+// main/rail bands when scrolling. It follows its item every frame while the window is active (scrolls, layouts).
 import QtQuick
-import QtQuick.Effects
+import Atom
 import AtomSkin 1.0
 import Rice
 import "Nav.js" as Nav
@@ -37,17 +37,7 @@ Item {
 
     property bool initialized: false
     property real visRatio: 0
-    property real tx: 0
-    property real ty: 0
-    property real tw: 0
-    property real th: 0
-    property real tr: 16
-
-    Spring { id: sx; to: lensRoot.tx; stiffness: 19; enabled: !lensRoot.instant && lensRoot.initialized }
-    Spring { id: sy; to: lensRoot.ty; stiffness: 19; enabled: !lensRoot.instant && lensRoot.initialized }
-    Spring { id: sw; to: lensRoot.tw; stiffness: 19; enabled: !lensRoot.instant && lensRoot.initialized }
-    Spring { id: sh; to: lensRoot.th; stiffness: 19; enabled: !lensRoot.instant && lensRoot.initialized }
-    Spring { id: sr; to: lensRoot.tr; stiffness: 19; enabled: !lensRoot.instant && lensRoot.initialized }
+    Selector { id: sel; style: Prefs.selectorStyle }
 
     function sync(snapNow) {
         const it = trackedItem
@@ -77,20 +67,8 @@ Item {
         }
         visRatio = ratio
 
-        tx = nx
-        ty = ny
-        tw = nw
-        th = nh
-        tr = nr
-
-        if (!initialized || snapNow || instant) {
-            sx.jump(nx)
-            sy.jump(ny)
-            sw.jump(nw)
-            sh.jump(nh)
-            sr.jump(nr)
-            initialized = true
-        }
+        sel.place({ x: nx, y: ny, w: nw, h: nh, radius: nr }, (!initialized || snapNow || instant) ? "jump" : "key", it, 0, true)
+        initialized = true
     }
 
     onFocusTargetChanged: sync(false)
@@ -116,39 +94,25 @@ Item {
 
         Item {
             id: ringHolder
-            x: sx.value
-            y: sy.value - clipBand.anchors.topMargin
-            width: Math.max(0, sw.value)
-            height: Math.max(0, sh.value)
-            opacity: (lensRoot.active && lensRoot.initialized && lensRoot.visRatio > 0.3 && width > 4 && height > 4) ? 1.0 : 0.0
+            y: -clipBand.anchors.topMargin
+            width: lensRoot.width
+            height: lensRoot.height
+            opacity: (lensRoot.active && lensRoot.initialized && lensRoot.visRatio > 0.3) ? 1.0 : 0.0
 
             Behavior on opacity {
                 NumberAnimation { duration: 180; easing.type: Easing.OutCubic }
             }
 
-            RectangularShadow {
+            SelectorLayer {
+                selector: sel
                 anchors.fill: parent
-                radius: sr.value
+                part: "both"
+                glow: C.alpha(Skin.primary ?? "#7aa2f7", Skin.light ? 0.28 : 0.38)
                 blur: 22
                 spread: 2
-                color: C.alpha(Skin.primary ?? "#7aa2f7", Skin.light ? 0.28 : 0.38)
-            }
-
-            Rectangle {
-                anchors.fill: parent
-                radius: sr.value
-                color: "transparent"
-                border.width: 2.5
-                border.color: Skin.lens ?? "#e6e8f0"
-            }
-
-            Rectangle {
-                anchors.fill: parent
-                anchors.margins: 2.5
-                radius: Math.max(0, sr.value - 2.5)
-                color: "transparent"
-                border.width: 1
-                border.color: C.alpha(Skin.ink ?? "#ffffff", 0.12)
+                ink: Skin.lens ?? "#e6e8f0"
+                line: 2.5
+                hairline: C.alpha(Skin.ink ?? "#ffffff", 0.12)
             }
         }
     }

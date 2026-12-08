@@ -349,7 +349,7 @@ def presets_info(ss=None):
 
 def page():
     """Everything the Theme page shows, in one go (one process instead of three)."""
-    from . import modules, panel
+    from . import modules, panel, selectors
     cfg = util.settings()
     ss = screens.screens()
     ds = displays.probe()
@@ -366,5 +366,6 @@ def page():
             "top": {"size": screens.top_size(cfg)},     # (read after screens(): it migrates settings)
             "modules": modules.state_list(cfg, tiers=modules.EXTERNAL_TIERS),
             "modulesDir": str(modules.USER_DIR),
+            "selector": selectors.info(cfg),
             "missingBarModules": panel.missing_meter_plasmoids(cfg),
             "arrangement": {"problem": displays.describe(issues, ds), "fix": fix}}

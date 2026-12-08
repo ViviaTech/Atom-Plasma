@@ -18,6 +18,9 @@
                              the backdrop of the launcher and the power page: Solid, Satin, Aurora, Sanded
                              glass (matte), Blur (clear), Liquid glass or Clear (none)
                              (legacy `noise` and `rice.py blur` still work); settings backdrop.style
+    rice.py selector [NAME]  the focus's highlight (launcher pages, Atom Settings): fade (default; lands in place) or
+                             glide (travels), or a style of yours in ~/.config/atom-plasma/selectors/<id>; no
+                             NAME lists them (* = in use); settings selector.style
     rice.py launcher size F  the launcher's own size, apart from the taskbar's (ui): 1 = each screen's standard
                              size (how big a pixel looks from where you sit); settings launcher.size
     rice.py launcher style NAME   which launcher opens: simplified (rows under a hero) or atom (the apps as an
@@ -163,6 +166,16 @@ def main(args):
         cfg.setdefault("backdrop", {})["style"] = args[1]
         util.save_settings(cfg)
         print(args[1])
+    elif arg == "selector":         # the focus's highlight style (Rice Selector; Atom Prefs reads it live)
+        from atom import selectors
+        if len(args) < 2:
+            now = selectors.current()
+            for st in selectors.discover():
+                print(("* " if st["id"] == now else "  ") + f"{st['id']:<12} {st['name']}" + ("" if st["builtin"] else "  (yours)"))
+        elif not selectors.choose(args[1]):
+            sys.exit("rice.py selector " + "|".join(st["id"] for st in selectors.discover()))
+        else:
+            print(args[1])
     elif arg == "top":              # the top bar's own size (palettes' _topScale: Glimpse reads them live)
         if len(args) < 3 or args[1] != "size":
             sys.exit("rice.py top size F   (1 = the standard size on every screen)")

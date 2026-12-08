@@ -20,6 +20,7 @@ Item {
     property bool region: false
     property bool mouse: true           // its own hover and click (a region's parts have theirs)
     property string tag: ""             // a name the lens shows (a wallpaper's)
+    property int at: 0                  // which of its own parts has the focus (a region's tile): another one is another place
     readonly property bool focused: studio.focused === f && studio.active
     readonly property bool hovered: hover.containsMouse
     signal activated()

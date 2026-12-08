@@ -215,7 +215,7 @@ Item {
         if (id === "walls") return targetScreen ? wallName(fileName(targetScreen.image)) + (model.target === "all" ? " · every screen" : "") : ""
         if (id === "colours") return model.moodLabel() + " · intensity " + Math.round(model.intensity * 100) + "%"
         if (id === "looks") { const l = (model.page && model.page.presets) || []; return l.length ? l.length + " saved · " + l.map(p => p.name).join(", ") : "None yet" }
-        if (id === "launcher") return [curName("lstyle"), model.sizeText(model.lsizeValue), curName("backdrop")].filter(Boolean).join(" · ")
+        if (id === "launcher") return [curName("lstyle"), model.sizeText(model.lsizeValue), curName("backdrop"), curName("selector")].filter(Boolean).join(" · ")
         if (id === "desk") return ["Top bar " + model.sizeText(model.topSizeValue), "taskbar " + model.sizeText(model.tsizeValue), curName("bar")].filter(Boolean).join(" · ")
         if (id === "lights") { const k = (model.lights && model.lights.devices) || []; model.draft
             return k.length ? k.filter(x => x.ready && Object.assign({}, x.settings || {}, model.kbDraft(x.id)).on !== false).length + " of " + k.length + " keyboards on" : "No keyboards" }
@@ -407,25 +407,15 @@ Item {
         }
     }
 
-    // the lens: one ring that glides from part to part on critically damped springs (keeps velocity under rapid
-    // repeats, never restarts ease-in per frame when a grid scrolls), clipped to a grid's viewport while inside it
-    property real lx: 0
-    property real ly: 0
-    property real lw: 0
-    property real lh: 0
-    property real lr: 0
+    // the lens: Rice Selector (its style says how it moves: Prefs.selectorStyle), clipped to a grid's viewport while
+    // inside one; a part's own parts (a grid's tiles) are other places for it (Focusable.at)
+    Selector { id: sel; style: Prefs.selectorStyle; unit: ts.d(1) }
     property bool lensValid: false
-    property bool lensFromOutside: false
+    property bool lensFromOutside: false        // (just came into a clipped grid from outside: not clipped till it settles)
     property real lensClipY: 0
     property real lensClipH: 0
     readonly property bool lensClipActive: !!(focused && (focused.region || inOtherBody(focused)) && !lensFromOutside && lensClipH > 0)
-    property real lensAlpha: 1
-    NumberAnimation { id: lensFadeIn; target: ts; property: "lensAlpha"; from: 0; to: 1; duration: Tokens.ms(160); easing.type: Easing.OutCubic }
-    Spring { id: lxS; to: ts.lx; stiffness: 22; epsilon: 0.25 }
-    Spring { id: lyS; to: ts.ly; stiffness: 22; epsilon: 0.25; onMovingChanged: if (!moving) ts.lensFromOutside = false }
-    Spring { id: lwS; to: ts.lw; stiffness: 22; epsilon: 0.25 }
-    Spring { id: lhS; to: ts.lh; stiffness: 22; epsilon: 0.25 }
-    Spring { id: lrS; to: ts.lr; stiffness: 22; epsilon: 0.25 }
+    Connections { target: sel; function onMovingChanged() { if (!sel.moving) ts.lensFromOutside = false } }
     function updateLensClip(f) {
         if (f && f.region && f.lensClipRect) {
             const cr = f.lensClipRect()
@@ -438,40 +428,32 @@ Item {
         lensClipH = 0
     }
     function lensOffscreen() {
-        return lensClipActive && (lyS.value + lhS.value <= lensClipY + 4 || lyS.value >= lensClipY + lensClipH - 4)
+        const c = sel.current
+        return lensClipActive && !!c && (c.y + c.h <= lensClipY + 4 || c.y >= lensClipY + lensClipH - 4)
     }
+    // where the lens goes: the part as it is NOW (rectOf, for the keys' walk, looks where a scrolling body will be)
+    function lensRectOf(f) {
+        if (f.region) return f.lensRect()
+        const t = f.lensItem || f
+        return t.mapToItem(ts, 0, 0, t.width, t.height)
+    }
+    // jump: just be there; fadeIn: show up there (it was out of sight); else the style moves it there, or, the same
+    // part moved (a scroll, a layout), it stays on it (carrying the rest along unless it's still coming in from outside)
     function relens(jump, fadeIn) {
         const f = focused
-        if (!f) { lensValid = false; lensClipH = 0; return }
+        if (!f) { lensValid = false; lensClipH = 0; sel.hide(); return }
         updateLensClip(f)
-        const r = rectOf(f)
+        const r = lensRectOf(f)
         if (!r || r.width <= 0 || r.height <= 0) { lensValid = false; return }
-        const snap = !!jump || !lensValid || lw <= 0
         const sc = f.inSide ? sideCol.scale : 1
         const gap = f.lensGap * sc, rad = f.lensRadius * sc
-        const nx = r.x - gap, ny = r.y - gap
-        const nw = r.width + 2 * gap, nh = r.height + 2 * gap, nr = rad + gap
-        lx = nx; ly = ny; lw = nw; lh = nh; lr = nr
-        if (snap) {
-            lxS.jump(nx); lyS.jump(ny); lwS.jump(nw); lhS.jump(nh); lrS.jump(nr)
-            lensFromOutside = false
-        }
-        if (fadeIn) { lensFadeIn.restart() } else { lensFadeIn.stop(); lensAlpha = 1 }
+        const how = fadeIn ? "appear" : (jump || !lensValid) ? "jump" : "key"
+        if (how !== "key") lensFromOutside = false
+        sel.place({ x: r.x - gap, y: r.y - gap, w: r.width + 2 * gap, h: r.height + 2 * gap, radius: rad + gap }, how, f, f.at, !lensFromOutside)
         lensValid = true
     }
-    // while a focused grid scrolls, carry the lens's vertical spring frame in lockstep with the tiles (no double lag)
-    function followScroll(region) {
-        if (focused !== region) return
-        updateLensClip(region)
-        if (!lensValid || lw <= 0) { relens(true); return }
-        const r = rectOf(region)
-        if (!r || r.width <= 0 || r.height <= 0) { lensValid = false; return }
-        const ny = r.y - region.lensGap
-        const dy = ny - ly
-        if (Math.abs(dy) < 0.01) return
-        if (!lensFromOutside) lyS.value += dy
-        ly = ny
-    }
+    // a focused grid scrolling: the lens stays on its tile, in the same frame (no lag behind the tiles)
+    function followScroll(region) { if (focused === region) relens() }
     onWidthChanged: relensSoon()
     onUnitChanged: { if (!sliderDragging) heldUnit = unit; relensSoon() }             // (the launcher's own size changed: everything moved)
     onHeightChanged: relensSoon()
@@ -549,14 +531,16 @@ Item {
         width: ts.width
         height: ts.lensClipActive ? ts.lensClipH : ts.height
         clip: ts.lensClipActive
-        RectangularShadow {
-            visible: ts.active && !!ts.focused && ts.lensValid && ts.lw > 0
-            opacity: ts.lensAlpha
-            x: lxS.value; y: lyS.value - parent.y; width: lwS.value; height: lhS.value
-            radius: lrS.value; blur: ts.d(30); spread: ts.d(2)
-            color: C.alpha(ts.look.primary, 0.55)
+        SelectorLayer {
+            selector: sel
+            visible: ts.active && !!ts.focused && ts.lensValid
+            y: -parent.y
+            width: ts.width; height: ts.height
+            part: "glow"
+            glow: C.alpha(ts.look.primary, 0.55); blur: ts.d(30); spread: ts.d(2)
         }
     }
+
 
     StudioSide {
         id: sideCol
@@ -684,7 +668,7 @@ Item {
                     contentWidth: width
                     contentHeight: otherLoader.item ? otherLoader.item.implicitHeight + ts.cd(40) : 0
                     boundsBehavior: Flickable.StopAtBounds
-                    onContentYChanged: if (!otherScrollAnim.running) ts.relensSoon()
+                    onContentYChanged: if (ts.focused && ts.inOtherBody(ts.focused)) ts.relens()     // (in the same frame: it rides with the body)
                     onContentHeightChanged: ts.relensSoon()
                     Loader {
                         id: otherLoader
@@ -719,15 +703,14 @@ Item {
         width: ts.width
         height: ts.lensClipActive ? ts.lensClipH : ts.height
         clip: ts.lensClipActive
-        Rectangle {
-            visible: ts.active && !!ts.focused && ts.lensValid && ts.lw > 0
-            opacity: ts.lensAlpha
-            x: lxS.value; y: lyS.value - parent.y; width: lwS.value; height: lhS.value
-            radius: lrS.value
-            color: "transparent"
-            border.width: ts.d(2.5)
-            border.color: ts.look.fg
-            Rectangle {
+        SelectorLayer {
+            selector: sel
+            visible: ts.active && !!ts.focused && ts.lensValid
+            y: -parent.y
+            width: ts.width; height: ts.height
+            part: "ring"
+            ink: ts.look.fg; line: ts.d(2.5)
+            Rectangle {         // (on the focused tile's ring)
                 visible: !!(ts.focused && ts.focused.tag)
                 x: ts.d(12) + (ts.focused ? ts.focused.lensGap : 0); y: parent.height - height - ts.d(12) - (ts.focused ? ts.focused.lensGap : 0)
                 width: tagT.width + ts.d(22); height: ts.d(28); radius: ts.d(9)

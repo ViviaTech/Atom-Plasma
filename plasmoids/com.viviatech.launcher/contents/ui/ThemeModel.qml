@@ -4,11 +4,11 @@ import Rice
 
 // The Theme page's data and actions (look-free: ThemeStudio draws it, in every launcher style): what `rice.py page`
 // says (the collection, the screens, the saved looks, the moods, the size settings) and `rgb.py status` (the
-// keyboards), as rows of items by id (looks, walls, colours, lsize, lstyle, backdrop, top, tsize, bar, kb-<id>), and
+// keyboards), as rows of items by id (looks, walls, colours, lsize, lstyle, backdrop, selector, top, tsize, bar, kb-<id>), and
 // the commands that change them (rice.py <image> / preset load / theme set / ui set, rgb.py set). Applying re-themes
 // the desktop, and the launcher with it: its palette follows. Under the nested tests (Shell.debug) nothing is run:
 // "ATOM theme run <args>" says what would have been.
-// Items: { kind: look | save | wall | colours-auto | mood | accent | backdrop | barstyle | launcherstyle | kb | lsize |
+// Items: { kind: look | save | wall | colours-auto | mood | accent | backdrop | selector | barstyle | launcherstyle | kb | lsize |
 // top | tsize, key, name, current, desc, ... }; the three sizes carry { slider: true, v, min, max, step, def } (slide(it, v)).
 // `target` is the screen being edited (or "all"): wallpapers and colours go to it, and the colours shown are its own.
 // Live edits (an accent's colour, the intensity, a slider, a keyboard's brightness) queue: one command runs at a time
@@ -131,6 +131,7 @@ Item {
         else if (it.kind === "mood") run(it.key, riceCmd(["theme", "set", "--screen", target, "--mood", it.mood]))
         else if (it.slider) slide(it, it.v)
         else if (it.kind === "backdrop") run(it.key, riceCmd(["backdrop", it.style]), { noReload: true })
+        else if (it.kind === "selector") run(it.key, riceCmd(["selector", it.style]), { noReload: true })
         else if (it.kind === "kb") {
             const a = it.args
             const dks = []
@@ -372,6 +373,11 @@ Item {
             D("liquid", "Optical liquid glass with Snell's-law refraction, chromatic dispersion, and curved Fresnel highlights."),
             D("none", "Your sharp wallpaper as it is, with no blur or texture — just an adaptive readability veil."),
         ] })
+        // the focus's highlight (Rice Selector: settings selector.style): the built-in styles, then the user's own
+        const sn = Prefs.selectorStyle, sels = ((page.selector || {}).styles || [])
+        out.push({ id: "selector", title: "Selector", items: sels.map(st => ({
+            kind: "selector", key: "selector:" + st.id, style: st.id, name: st.name, current: sn === st.id, user: !st.builtin,
+            meta: [sn === st.id ? "Now" : st.builtin ? "The launcher and Atom Settings" : "Yours"], desc: st.description || "" })) })
         // the top bar (Glimpse's band): its own size
         const tnow = draft["slider:top"] ?? ((page.top || {}).size || 1.05)
         out.push({ id: "top", title: "Top bar size", items: [
@@ -458,5 +464,5 @@ Item {
     onTargetChanged: build()
     // Dropping slider:lsize does not call build() so GPU-shader cards stay instantiated while zooming
     Connections { target: tm.launcher; function onHomeSizeChanged() { tm.dropDraft("slider:lsize", tm.launcher.homeSize) } }
-    Connections { target: Prefs; function onBackdropStyleChanged() { tm.build() } function onBarStyleChanged() { tm.build() } function onLauncherStyleChanged() { tm.build() } }
+    Connections { target: Prefs; function onBackdropStyleChanged() { tm.build() } function onBarStyleChanged() { tm.build() } function onLauncherStyleChanged() { tm.build() } function onSelectorStyleChanged() { tm.build() } }
 }

@@ -4,7 +4,8 @@ import Atom
 import Rice
 
 // The Theme page's Launcher (every screen): its style (a picture of each; picking the other closes this one and opens
-// it), its size, and its backdrop material (4x2 gallery matching Desktop -> Island style so users can mix & match).
+// it), its size, its backdrop material (4x2 gallery matching Desktop -> Island style so users can mix & match), and
+// its selector (the focus's highlight, Atom Settings' too: each card runs that style on three tiles).
 Column {
     id: lc
     required property Item studio
@@ -21,6 +22,7 @@ Column {
     readonly property var styles: (studio.row("lstyle") || { items: [] }).items
     readonly property var size: ((studio.row("lsize") || { items: [] }).items || [])[0] || null
     readonly property var backdrops: (studio.row("backdrop") || { items: [] }).items
+    readonly property var selectors: (studio.row("selector") || { items: [] }).items
     readonly property string wall: studio.targetThumb ? "file://" + studio.targetThumb : ""
     readonly property var targetVals: studio.targetPal && studio.targetPal.values ? studio.targetPal.values : ({})
     readonly property string frost: targetVals._glassFull ? "file://" + targetVals._glassFull : wall
@@ -390,6 +392,92 @@ Column {
                     }
 
                     // Crisp card frame hairline
+                    Rectangle {
+                        anchors.fill: parent; radius: lc.d(14); color: "transparent"
+                        border.width: lc.d(1); border.color: Qt.rgba(1, 1, 1, lc.lk.light ? 0.30 : 0.14)
+                    }
+                }
+            }
+        }
+    }
+    Item { width: 1; height: lc.d(28) }
+    StudioCap { studio: lc.studio; text: "Selector"; note: "the focus's highlight · the launcher & Atom Settings" }
+    Item { width: 1; height: lc.d(12) }
+    Grid {
+        columns: lc.bdCols
+        columnSpacing: lc.bdGap
+        rowSpacing: lc.bdGap
+        Repeater {
+            model: lc.selectors
+            StudioCard {
+                id: selc
+                required property var modelData
+                studio: lc.studio
+                picW: lc.bdCardW; picH: lc.bdCardH
+                fkey: "sel:" + modelData.style
+                name: modelData.name
+                note: modelData.user ? "yours" : ""
+                current: !!modelData.current
+                desc: "<b>" + modelData.name + "</b> " + modelData.desc
+                act: modelData.current ? "In use" : "Use this selector"
+                onActivated: lc.studio.model.apply(modelData)
+                RoundPic {
+                    studio: lc.studio
+                    anchors.fill: parent
+                    Rectangle {
+                        anchors.fill: parent
+                        gradient: Gradient {
+                            GradientStop { position: 0; color: C.mix(lc.lk.surfaceHigh, lc.lk.primary, 0.10) }
+                            GradientStop { position: 1; color: lc.lk.surfaceLowest }
+                        }
+                    }
+                    Item {          // three tiles, and this style's own selector walking them
+                        id: demo
+                        anchors.fill: parent
+                        readonly property real u: selc.picW / 286
+                        readonly property real tw: u * 68
+                        readonly property real th: u * 44
+                        readonly property real gap: u * 18
+                        readonly property real x0: (width - 3 * tw - 2 * gap) / 2
+                        readonly property real y0: (height - th) / 2
+                        property int at: 0
+                        function place(how) {
+                            const g = u * 4
+                            demoSel.place({ x: x0 + at * (tw + gap) - g, y: y0 - g, w: tw + 2 * g, h: th + 2 * g, radius: u * 9 + g }, how, demo, at, true)
+                        }
+                        onAtChanged: place("key")
+                        onWidthChanged: placeSoon.restart()
+                        Timer { id: placeSoon; interval: 0; onTriggered: demo.place("jump") }
+                        Component.onCompleted: placeSoon.restart()
+                        Timer {         // (only while the launcher is open)
+                            interval: 1300; repeat: true
+                            running: Shell.kind === "launcher" && selc.visible
+                            onTriggered: demo.at = (demo.at + 1) % 3
+                        }
+                        Selector { id: demoSel; style: selc.modelData.style; unit: demo.u }
+                        SelectorLayer {
+                            selector: demoSel
+                            anchors.fill: parent
+                            part: "glow"
+                            glow: C.alpha(lc.lk.primary, 0.5); blur: demo.u * 14; spread: demo.u * 1.5
+                        }
+                        Repeater {
+                            model: 3
+                            Rectangle {
+                                required property int index
+                                x: demo.x0 + index * (demo.tw + demo.gap); y: demo.y0
+                                width: demo.tw; height: demo.th; radius: demo.u * 9
+                                color: C.mix(lc.lk.surfaceHigh, index === 1 ? lc.lk.primary : lc.lk.tertiary, lc.lk.light ? 0.22 : 0.30)
+                                Rectangle { x: demo.u * 9; y: parent.height - demo.u * 13; width: parent.width * 0.42; height: demo.u * 4; radius: height / 2; color: C.alpha(lc.lk.fg, 0.45) }
+                            }
+                        }
+                        SelectorLayer {
+                            selector: demoSel
+                            anchors.fill: parent
+                            part: "ring"
+                            ink: lc.lk.fg; line: Math.max(1.5, demo.u * 2)
+                        }
+                    }
                     Rectangle {
                         anchors.fill: parent; radius: lc.d(14); color: "transparent"
                         border.width: lc.d(1); border.color: Qt.rgba(1, 1, 1, lc.lk.light ? 0.30 : 0.14)

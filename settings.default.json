@@ -7,5 +7,6 @@
   "top": {"size": 1.05},
   "launcher": {"size": 1.0},
   "backdrop": {"style": "matte"},
+  "selector": {"style": "fade"},
   "features": {}
 }

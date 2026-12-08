@@ -24,6 +24,11 @@ BarFit BarFit.qml
 PortalHost PortalHost.qml
 ImagePalette ImagePalette.qml
 Spring Spring.qml
+Selector Selector.qml
+SelectorLayer SelectorLayer.qml
+SelectorMark SelectorMark.qml
+SelectorFade selectors/fade/Motion.qml
+SelectorGlide selectors/glide/Motion.qml
 # the JavaScript helpers, as the importers name them: C.alpha(...), M.lerp(...), Session.pick(...)
 C 1.0 Color.js
 M 1.0 Motion.js

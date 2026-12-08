@@ -235,6 +235,7 @@ Item {
         anchors.fill: view
         region: true
         mouse: false
+        at: sg.index
         fkey: sg.fkey
         lensRadius: sg.d(14)
         readonly property var w: sg.list[sg.index] || null

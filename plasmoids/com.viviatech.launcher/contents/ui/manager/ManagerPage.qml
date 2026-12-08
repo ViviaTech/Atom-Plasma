@@ -249,7 +249,7 @@ Item {
     function findKey(k) { return regs.find(f => f.fkey === k && f.visible) || null }
     function focusKey(k, from) { const f = findKey(k); if (f) focusItem(f, from) }
     readonly property Timer refocusTimer: Timer { interval: 0; onTriggered: if (!mp.focused) mp.focusKey(mp.entryKey(), "jump") }
-    Timer { id: relensTimer; interval: 0; onTriggered: mp.relens(true) }
+    Timer { id: relensTimer; interval: 0; onTriggered: mp.relens(false) }      // (the same part moved: the lens stays on it)
     function relensSoon() { relensTimer.restart() }
     function focusItem(f, from) {
         if (!f) return
@@ -323,21 +323,17 @@ Item {
     }
     function wheel(dy) { flick.flick(0, dy * 6) }
 
-    property real lx: 0
-    property real ly: 0
-    property real lw: 0
-    property real lh: 0
-    property real lr: 0
-    property bool lensJump: true
+    // the lens: Rice Selector (its style says how it moves: Prefs.selectorStyle)
+    Selector { id: sel; style: Prefs.selectorStyle; unit: mp.d(1) }
     function relens(jump) {
         const f = focused
-        if (!f) return
-        const r = rectOf(f)
+        if (!f) { sel.hide(); return }
+        const t = f.lensItem || f
+        const r = t.mapToItem(mp, 0, 0, t.width, t.height)          // (as it is now: rectOf looks where a scroll will end)
+        if (!r || r.width <= 0 || r.height <= 0) return
         const sc = f.inSide ? sideCol.scale : 1
         const gap = f.lensGap * sc, rad = f.lensRadius * sc
-        lensJump = !!jump || lw === 0
-        lx = r.x - gap; ly = r.y - gap; lw = r.width + 2 * gap; lh = r.height + 2 * gap; lr = rad + gap
-        lensJump = false
+        sel.place({ x: r.x - gap, y: r.y - gap, w: r.width + 2 * gap, h: r.height + 2 * gap, radius: rad + gap }, jump ? "jump" : "key", f, 0, true)
     }
     onWidthChanged: relensSoon()
     onHeightChanged: relensSoon()
@@ -368,15 +364,12 @@ Item {
 
     // ================================================================ the page
     Rectangle { anchors.fill: parent; color: C.alpha(mp.look.surfaceLowest, mp.look.light ? Math.max(mp.veil, 0.62) : mp.veil) }
-    RectangularShadow {
-        visible: mp.active && !!mp.focused && mp.lw > 0
-        x: mp.lx; y: mp.ly; width: mp.lw; height: mp.lh
-        radius: mp.lr; blur: mp.d(30); spread: mp.d(2)
-        color: C.alpha(mp.look.primary, 0.55)
-        Behavior on x { enabled: !mp.lensJump; NumberAnimation { duration: Tokens.ms(300); easing.type: Easing.BezierSpline; easing.bezierCurve: Tokens.calmIn } }
-        Behavior on y { enabled: !mp.lensJump; NumberAnimation { duration: Tokens.ms(300); easing.type: Easing.BezierSpline; easing.bezierCurve: Tokens.calmIn } }
-        Behavior on width { enabled: !mp.lensJump; NumberAnimation { duration: Tokens.ms(300); easing.type: Easing.BezierSpline; easing.bezierCurve: Tokens.calmIn } }
-        Behavior on height { enabled: !mp.lensJump; NumberAnimation { duration: Tokens.ms(300); easing.type: Easing.BezierSpline; easing.bezierCurve: Tokens.calmIn } }
+    SelectorLayer {             // the lens's glow, under the content
+        selector: sel
+        anchors.fill: parent
+        visible: mp.active && !!mp.focused
+        part: "glow"
+        glow: C.alpha(mp.look.primary, 0.55); blur: mp.d(30); spread: mp.d(2)
     }
 
     // ---------------------------------------------------------------- left: who it is, then the sections
@@ -480,7 +473,7 @@ Item {
             contentWidth: width
             contentHeight: bodyLoader.item ? bodyLoader.item.height + mp.d(40) : 0
             boundsBehavior: Flickable.StopAtBounds
-            onContentYChanged: if (!scrollAnim.running) mp.relensSoon()
+            onContentYChanged: if (mp.focused && mp.inBody(mp.focused)) mp.relens()      // (in the same frame: it rides with the body)
             onContentHeightChanged: mp.relensSoon()         // (the layout moved under the focus: text came in)
             Loader {
                 id: bodyLoader
@@ -1115,17 +1108,12 @@ Item {
     }
 
     // the lens's ring (over everything)
-    Rectangle {
-        visible: mp.active && !!mp.focused && mp.lw > 0
-        x: mp.lx; y: mp.ly; width: mp.lw; height: mp.lh
-        radius: mp.lr
-        color: "transparent"
-        border.width: mp.d(2.5)
-        border.color: mp.look.fg
-        Behavior on x { enabled: !mp.lensJump; NumberAnimation { duration: Tokens.ms(300); easing.type: Easing.BezierSpline; easing.bezierCurve: Tokens.calmIn } }
-        Behavior on y { enabled: !mp.lensJump; NumberAnimation { duration: Tokens.ms(300); easing.type: Easing.BezierSpline; easing.bezierCurve: Tokens.calmIn } }
-        Behavior on width { enabled: !mp.lensJump; NumberAnimation { duration: Tokens.ms(300); easing.type: Easing.BezierSpline; easing.bezierCurve: Tokens.calmIn } }
-        Behavior on height { enabled: !mp.lensJump; NumberAnimation { duration: Tokens.ms(300); easing.type: Easing.BezierSpline; easing.bezierCurve: Tokens.calmIn } }
+    SelectorLayer {
+        selector: sel
+        anchors.fill: parent
+        visible: mp.active && !!mp.focused
+        part: "ring"
+        ink: mp.look.fg; line: mp.d(2.5)
     }
 
     // the footer: what the focus is, and the keys (a pad's buttons when it's the one in use)
