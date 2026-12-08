@@ -85,7 +85,7 @@ Item {
             id: grid
             x: sg.d(12)
             y: sg.d(10)
-            width: sg.width + sg.gap
+            width: sg.width + sg.gap + 1         // (+1: GridView floors its own columns: 7 x w / w = 6.9999 on the 1440p)
             height: parent.height - y
             cellWidth: sg.tileW + sg.gap
             cellHeight: sg.cellH
