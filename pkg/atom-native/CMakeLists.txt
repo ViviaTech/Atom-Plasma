@@ -5,6 +5,7 @@
 #   KRunner      KRunner's place on the bus: its shortcut and the desktop's type-to-search open the launcher's search
 #   Gamepad      a game controller as the arrows, Enter, Escape, Tab: the launcher and the power overlay by pad
 #   Tray         the apps' tray icons (a StatusNotifierHost) and their menus (DBusMenu), for the status island
+# And lean.cpp, no QML type: memory settings plasmashell takes on when it loads the module.
 # Built and installed per user (no root): ./build.sh puts the module in ~/.local/lib/qt6/qml/Atom/Native,
 # which plasmashell finds through QML_IMPORT_PATH (systemd/plasma-plasmashell.service.d/rice.conf).
 cmake_minimum_required(VERSION 3.22)
@@ -33,6 +34,7 @@ qt_add_qml_module(atomnative
         src/gamepad.h src/gamepad.cpp
         src/windowrest.h
         src/filewatch.h src/filewatch.cpp
+        src/lean.cpp
 )
 target_include_directories(atomnative PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src)
 target_link_libraries(atomnative PRIVATE Qt6::Core Qt6::Gui Qt6::Quick Qt6::DBus Qt6::Widgets KF6::WindowSystem dbusmenu-lxqt)

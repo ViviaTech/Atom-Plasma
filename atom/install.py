@@ -53,10 +53,19 @@ DROPIN_TEXT = """# Atom Desktop: the rice widgets read their palette files with 
 # (qml/Rice/RiceShell.qml exec(), in $XDG_RUNTIME_DIR). The shell's QML (qml/Atom, imported by URI so every
 # widget shares one Atom.Shell) and its native part (Atom.Native, built per user) are found through
 # QML_IMPORT_PATH.
+# QSG_ATLAS_*: Qt gives every window its own texture atlas, as big as the window rounded up to a power of two
+# (64 MB for a 4K screen, in video memory and again in RAM), and the shell has many windows. At 512x512 images
+# up to 256 px still share it. Apps started from the shell inherit these two; they only matter to Qt Quick.
+# MALLOC_ARENA_MAX is for plasmashell alone: Atom.Native takes it (marked by ATOM_MALLOC) back out of the
+# environment as soon as it loads (pkg/atom-native/src/lean.cpp), so apps started from the shell don't get it.
 [Service]
 Environment=QML_XHR_ALLOW_FILE_READ=1
 Environment=QML_XHR_ALLOW_FILE_WRITE=1
 Environment=QML_IMPORT_PATH=%h/.config/plasma-rice/qml:%h/.local/lib/qt6/qml
+Environment=QSG_ATLAS_WIDTH=512
+Environment=QSG_ATLAS_HEIGHT=512
+Environment=MALLOC_ARENA_MAX=2
+Environment=ATOM_MALLOC=1
 """
 KSPLASH_DROPIN_TEXT = """# Atom Desktop: KSplash reads this screen's palette and pre-blurred backdrop (_glassFull) with QML's
 # XMLHttpRequest instead of falling back to cat subprocesses at login.

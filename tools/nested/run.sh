@@ -51,9 +51,10 @@ cat > "$N/env.sh" <<EOF
 export N="$N" F="$fake/fakein" L="$N/out/plasmashell.log" REPO="$repo"
 export QT_FORCE_STDERR_LOGGING=1 QT_QPA_PLATFORM=wayland XDG_CURRENT_DESKTOP=KDE KDE_FULL_SESSION=true
 export KDE_SESSION_VERSION=6 QML_XHR_ALLOW_FILE_READ=1
+export QSG_ATLAS_WIDTH=512 QSG_ATLAS_HEIGHT=512          # as the live shell has it (atom/install.py)
 export QML_IMPORT_PATH="${ATOM_NESTED_QML:+$ATOM_NESTED_QML:}$repo/qml${mod_qml:+:$mod_qml}:\$HOME/.local/lib/qt6/qml"
 # by PID only: a name (pkill -x plasmashell) also matches the USER's processes outside the nested session
-start_plasma() { /usr/lib/kactivitymanagerd & KAMD_PID=\$!; sleep 1; plasmashell --no-respawn >> "\$L" 2>&1 & PLASMA_PID=\$!; sleep "\${1:-7}"; }
+start_plasma() { /usr/lib/kactivitymanagerd & KAMD_PID=\$!; sleep 1; MALLOC_ARENA_MAX=2 ATOM_MALLOC=1 plasmashell --no-respawn >> "\$L" 2>&1 & PLASMA_PID=\$!; sleep "\${1:-7}"; }
 stop_plasma() { kill \$PLASMA_PID \$KAMD_PID 2>/dev/null; sleep 1; }
 pkill() { echo "nested tests: kill by PID (pkill would reach the user's session)" >&2; return 1; }
 killall() { pkill; }

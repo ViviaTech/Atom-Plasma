@@ -142,7 +142,8 @@ PlasmoidItem {
     Timer { interval: 2000; running: root.panelOpen; repeat: true; triggeredOnStart: true; onTriggered: root.readTop() }
     onTabChanged: { topProcs = []; readTop() }
     function openMonitor() {
-        sh.connectSource("setsid -f plasma-systemmonitor >/dev/null 2>&1 #run");
+        // through systemd, not as the shell's own child, which would give it the shell's memory settings (lean.cpp)
+        sh.connectSource("kstart --application org.kde.plasma-systemmonitor >/dev/null 2>&1 #run");
         root.closePanel();
     }
 
