@@ -1,5 +1,6 @@
 import QtQuick
 import QtQuick.Layouts
+import QtQuick.Window
 import org.kde.plasma.plasmoid
 import org.kde.plasma.core as PlasmaCore
 import Atom
@@ -29,6 +30,9 @@ PlasmoidItem {
     readonly property RicePalette pal: rp
     readonly property string screenName: Screen.name
     readonly property var qscreen: {
+        // an applet out of its window (its screen is unplugged: TV focus) reports the primary screen in Screen.name,
+        // and its clock piled up on the one screen left (when that screen isn't the primary)
+        if (!root.Window.window) return null
         const all = Qt.application.screens
         for (let i = 0; i < all.length; i++) if (all[i].name === screenName) return all[i]
         return null
