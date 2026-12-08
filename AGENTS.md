@@ -95,6 +95,7 @@ Execute incrementally, one tested phase/PR at a time:
 ## 5. Engineering & Verification Quick Reference
 
 - **Never poll when you can watch:** Use `WatchedJson` (`Atom.Native` `FileWatch`), D-Bus, or KWin signals; hidden bars (`Shell.barShown(screen) === false`) must do no work; no looping animations in panel widgets.
+- **A window is not free:** each shell window is a render thread (~13 MB of RAM) plus its buffers. Map it only where it can be used (`Shell.near(screen)`, or only while it has something to show) and release it while hidden (`WindowRest`). Process-wide memory settings for plasmashell live in `pkg/atom-native/src/lean.cpp`; apps started from the shell inherit its environment, so anything passed in that way is removed there once read. Measure with `tools/memory.py` (PSS + swap, never VmRSS).
 - **No process per read:** Read local files via `XMLHttpRequest`; invoke commands via `RiceShell` only for actions.
 - **QML conventions:** Declare inputs as `required property`; qualify identifiers (`root.x`, `stage.pal`) in all new code; never bind to `Bus.state` (listen to `Bus.message` instead); use `Tokens.ms(...)` and `RicePalette` rather than hardcoded values.
 - **Python conventions:** Use `util.run([...])` (no `shell=True`), atomic writes via `util.write_if_changed` / `util.save_json`, and `util.log` / `util.warn`.

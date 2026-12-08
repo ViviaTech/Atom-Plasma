@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+**A lighter shell**
+- Less memory and much less video memory, most of all on large screens: each shell window now gets a small
+  texture atlas instead of one as big as its screen, and the panel and top-switcher windows exist only on the
+  screens where you can use them (the pointer's, the bar's, the focused window's).
+- plasmashell keeps less freed memory to itself. Apps you start from it are not affected.
+- Fixed: with the other screens off (TV focus, a monitor unplugged), their desk clocks piled up on the screen
+  that was left.
+
 ## 1.2.1 (2026-12-07)
 
 **Voice Agent: hearing**
