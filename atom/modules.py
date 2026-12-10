@@ -460,6 +460,24 @@ def top_overlays():
     return out
 
 
+def control_tiles():
+    """List of `{"id", "label", "icon", "offIcon", "onSub", "offSub", "default"}` for every module declaring
+    `ui.control_tile`: a quick toggle in the Control Center that switches the whole module on or off (its units
+    start and stop with it, so turning one off frees what it holds). The tile reads the live mode through
+    Atom.Prefs, so it is listed whether the module is on or off; `default` = its default_enabled."""
+    out = []
+    for m in discover():
+        t = (m.get("ui") or {}).get("control_tile")
+        if not isinstance(t, dict):
+            continue
+        on = m["default_enabled"] if isinstance(m.get("default_enabled"), bool) else detected(m)
+        icon = str(t.get("icon") or m.get("icon") or "extension")
+        out.append({"id": m["id"], "label": str(t.get("label") or m["name"]), "icon": icon,
+                    "offIcon": str(t.get("off_icon") or icon), "onSub": str(t.get("on_sub") or "On"),
+                    "offSub": str(t.get("off_sub") or "Off"), "default": on})
+    return out
+
+
 def module_units(cfg=None):
     """Systemd user units belonging to enabled modules (deduplicated, preserving order)."""
     cfg = util.settings() if cfg is None else cfg

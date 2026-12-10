@@ -40,7 +40,11 @@ FocusScope {
     Keys.onEscapePressed: event => { if (page) { page = ""; event.accepted = true } else event.accepted = false }
 
     // ------------------------------------------------------------------ the system
-    RiceShell { id: sh; onNewData: (source, data) => { if (source.indexOf("#night") >= 0) { night.read(); nightRecheck.restart() } disconnectSource(source) } }
+    RiceShell { id: sh; onNewData: (source, data) => {
+        if (source.indexOf("#night") >= 0) { night.read(); nightRecheck.restart() }
+        const mod = source.match(/#module-([a-z0-9_-]+)$/)
+        if (mod) cc.moduleDone(mod[1])
+        disconnectSource(source) } }
     function run(cmd, tag) { sh.connectSource(cmd + " #" + (tag || "run")) }
 
     PlasmaNM.EnabledConnections { id: radios }
@@ -119,6 +123,22 @@ FocusScope {
     onVisibleChanged: RoomLight.watch("control/" + screenName, visible)
     Component.onDestruction: RoomLight.watch("control/" + screenName, false)
     function openRoom() { Shell.open("room", cc.screenName, Shell.anchor) }
+    // modules' quick toggles, from the palette (`_control.tiles`, written by rice.py from the manifests); the
+    // key string keeps the Repeater's tiles across palette rewrites that don't change them
+    readonly property string moduleTilesKey: JSON.stringify(pal && pal.values._control && pal.values._control.tiles ? pal.values._control.tiles : [])
+    readonly property var moduleTiles: JSON.parse(moduleTilesKey)
+    property var moduleWant: ({})               // id -> the state asked for, until rice.py answers
+    function setModule(id, on) {
+        if (!/^[a-z0-9_-]+$/.test(id)) return
+        const next = Object.assign({}, moduleWant); next[id] = on; moduleWant = next
+        cc.run('"$HOME/.config/plasma-rice/rice.py" modules ' + (on ? "enable " : "disable ") + id, "module-" + id)
+    }
+    function moduleDone(id) {
+        if (moduleWant[id] === undefined) return
+        const next = Object.assign({}, moduleWant); delete next[id]; moduleWant = next
+    }
+    readonly property string roomExtraKey: JSON.stringify(RoomLight.extraLights.map(l => l.id))
+    readonly property var roomExtraIds: JSON.parse(roomExtraKey)
     NowPlaying { id: music; ticking: false }
 
     // a row of a list page
@@ -302,6 +322,24 @@ FocusScope {
                 sub: cc.saverOn ? "On" : "Off"
                 on: cc.saverOn
                 onToggled: if (cc.saverOn || cc.onBattery) cc.run('python3 "$HOME/.config/plasma-rice/bin/battery-saver.py" ' + (cc.saverOn ? "off" : "on"))
+            }
+            Repeater {      // modules' own quick toggles (manifest ui.control_tile): the whole module on or off
+                model: cc.moduleTiles
+                Tile {
+                    id: mt
+                    required property var modelData
+                    readonly property bool live: Prefs.moduleEnabled(modelData.id, modelData.default)
+                    // the answer shows at once; the settings file catches up when rice.py has written it
+                    readonly property bool shown: cc.moduleWant[modelData.id] !== undefined ? cc.moduleWant[modelData.id] : live
+                    Layout.fillWidth: true
+                    pal: cc.pal; ui: cc.ui
+                    icon: shown ? modelData.icon : modelData.offIcon
+                    label: modelData.label
+                    sub: shown ? modelData.onSub : modelData.offSub
+                    on: shown
+                    busy: cc.moduleWant[modelData.id] !== undefined
+                    onToggled: cc.setModule(modelData.id, !shown)
+                }
             }
         }
 
@@ -490,6 +528,22 @@ FocusScope {
             dim: !room.stripOn || room.stripTrouble
             onMoved: v => room.setStripBright(v * 100)
             onIconClicked: room.setStrip(!room.stripOn)
+        }
+        Repeater {      // the hub's extra lights (by id: the key changes only when the set does)
+            model: room.present ? cc.roomExtraIds : []
+            Level {
+                id: xl
+                required property string modelData
+                readonly property var l: room.extraLights.find(x => x.id === modelData) || ({ label: "", icon: "", offIcon: "", on: false, wantOn: false, bright: 0, unplugged: false, trouble: false, summary: "" })
+                Layout.fillWidth: true
+                pal: cc.pal; ui: cc.ui
+                icon: l.unplugged ? "usb_off" : l.on ? l.icon : l.offIcon
+                label: l.label + (l.unplugged || l.trouble ? "  ·  " + l.summary.toLowerCase() : l.on ? "" : "  ·  off")
+                value: l.bright / 100
+                dim: !l.on
+                onMoved: v => room.setLightBright(modelData, v * 100)
+                onIconClicked: if (!l.unplugged) room.setLight(modelData, { on: !l.wantOn })
+            }
         }
         // nothing going on
         Column {

@@ -12,7 +12,14 @@
   ],
   "setup": "bin/atom-voice",
   "ui": {
-    "top_qml": "qml/AtomVoice/Horizon.qml"
+    "top_qml": "qml/AtomVoice/Horizon.qml",
+    "control_tile": {
+      "label": "Voice Agent",
+      "icon": "graphic_eq",
+      "off_icon": "voice_over_off",
+      "on_sub": "Listening for its name",
+      "off_sub": "Off"
+    }
   },
   "config": [
     {

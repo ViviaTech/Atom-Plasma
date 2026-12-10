@@ -42,6 +42,12 @@ Item {
     readonly property var hubCfg: _findDriver("hub", "room_hub_v1", "hub")
     readonly property var stripCfg: hubCfg && hubCfg.strip && typeof hubCfg.strip === "object" ? hubCfg.strip : ({})
     readonly property var displayCfg: hubCfg && hubCfg.display && typeof hubCfg.display === "object" ? hubCfg.display : ({})
+    // the hub's extra lights (`hub.lights`: [{id, label, shortLabel, icon, offIcon, swatches, effects}]), each
+    // answering in /api/state as `lights.<id>` {on, mode, color, bright, speed, status, error} and changed by
+    // POST /api/lights/<id>. An effect is {id, text, colour}: colour true = it shows the picked colour.
+    readonly property var lightCfgs: hubCfg && Array.isArray(hubCfg.lights)
+        ? hubCfg.lights.filter(l => l && typeof l === "object" && /^[a-z0-9_-]+$/.test(String(l.id || "")) && l.enabled !== false)
+        : []
 
     readonly property string lampBase: lampCfg && lampCfg.baseUrl ? String(lampCfg.baseUrl).replace(/\/+$/, "") : ""
     readonly property string lampHeader: lampCfg && lampCfg.header ? String(lampCfg.header) : "X-Atom-Room"
@@ -392,18 +398,80 @@ Item {
         })
     }
 
+    // ------------------------------------------------------------------ hub: extra lights (room_hub_v1 `lights`)
+    readonly property var defaultLightSwatches: [
+        "#ff1a1a", "#ff6a00", "#ffb000", "#33e07a", "#1ad1ff", "#3a6bff", "#9b4dff", "#ff4fa3"
+    ]
+    // the configured lights the hub answers for, merged: config (labels, swatches, effects) + live state
+    readonly property var extraLights: {
+        const live = roomReachable && room && room.lights && typeof room.lights === "object" ? room.lights : ({})
+        const out = []
+        for (let i = 0; i < lightCfgs.length; i++) {
+            const c = lightCfgs[i]
+            const st = live[c.id]
+            if (!st || typeof st !== "object" || st.enabled === false) continue
+            const effects = Array.isArray(c.effects) ? c.effects.filter(e => e && e.id) : []
+            const fx = effects.find(e => e.id === st.mode)
+            const label = String(c.label || c.id)
+            out.push({
+                id: String(c.id), label: label, shortLabel: String(c.shortLabel || label),
+                icon: String(c.icon || "lightbulb"), offIcon: String(c.offIcon || c.icon || "lightbulb"),
+                swatches: Array.isArray(c.swatches) && c.swatches.length ? c.swatches : defaultLightSwatches,
+                effects: effects,
+                on: !!st.on && st.status !== "unplugged" && st.status !== "error",
+                wantOn: !!st.on,
+                mode: String(st.mode || ""),
+                coloured: !fx || fx.colour !== false,          // the picked colour shows in this effect
+                color: String(st.color || "#ffffff"),
+                bright: Number(st.bright) || 0,
+                speed: Number(st.speed) || 50,
+                status: String(st.status || "ok"),
+                error: st.error ? String(st.error) : "",
+                trouble: st.status === "error",
+                unplugged: st.status === "unplugged",
+                busy: st.status === "starting",
+                summary: st.status === "unplugged" ? (st.error || "Unplugged")
+                       : st.status === "error" ? (st.error || "Not answering.")
+                       : !st.on ? "Off"
+                       : (Number(st.bright) || 0) + "% · " + (fx ? (fx.summary || fx.text || fx.id) : "colour")
+            })
+        }
+        return out
+    }
+    readonly property bool lightsOn: extraLights.some(l => l.on)
+    function lightPatch(id, fields) {
+        const next = Object.assign({}, room || { home: true, strip: strip, sync: sync })
+        next.lights = Object.assign({}, next.lights)
+        next.lights[id] = Object.assign({}, next.lights[id], fields)
+        room = next
+    }
+    // fields: {on} | {bright} | {color} | {mode} | {speed}; a look (colour, effect, speed) switches it on
+    function setLight(id, fields) {
+        if (!roomConfigured || !/^[a-z0-9_-]+$/.test(String(id))) return
+        const look = fields.color !== undefined || fields.mode !== undefined || fields.speed !== undefined
+                     || fields.bright !== undefined
+        lightPatch(id, look && fields.on === undefined ? Object.assign({ on: true }, fields) : fields)
+        if (fields.color !== undefined) roomPatch("sync", { on: false })     // a colour by hand ends the sync
+        const slot = "light-" + id + "-" + (fields.on !== undefined && !look ? "power" : fields.bright !== undefined ? "bright"
+                     : fields.speed !== undefined ? "speed" : "look")
+        roomPost(slot, "/api/lights/" + id, fields)
+    }
+    function setLightBright(id, v) { setLight(id, { bright: Math.max(1, Math.min(100, Math.round(v))) }) }
+
     // ------------------------------------------------------------------ aggregate controls
     readonly property bool present: active && (roomReachable ? home : lampReachable)
-    readonly property bool anyOn: lampOn || stripOn || screenOn
+    readonly property bool anyOn: lampOn || stripOn || screenOn || lightsOn
     function setAll(on) {
         if (lampReachable) setLamp(on)
         if (stripEnabled) setStrip(on)
         if (screenEnabled) setScreen(on)
+        for (const l of extraLights) if (!l.unplugged) setLight(l.id, { on: on })
     }
     function nudge(delta) {                     // wheel: dims (or brightens) whatever is on
         if (lampOn) setLampBright(lampBright + delta)
         if (stripOn) setStripBright(stripBright + delta)
         if (screenOn) setScreenBright(screenBright + delta)
+        for (const l of extraLights) if (l.on) setLightBright(l.id, l.bright + delta)
     }
 
     // ------------------------------------------------------------------ HTTP driver plumbing

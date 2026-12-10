@@ -756,7 +756,59 @@ def _keyboard_lights(action, value, device):
     return json.dumps({"ok": r.returncode == 0, "device": dev, "out": (r.stdout + r.stderr).strip()[:500]})
 
 
+def _hub_light(light_id):
+    """(base URL, header) of the room.json hub driver that answers for extra light `light_id` (its `lights`
+    list, room_hub_v1), or None."""
+    try:
+        drivers = json.loads(ROOM_FILE.read_text(encoding="utf-8")).get("drivers") or []
+    except (OSError, ValueError):
+        return None
+    for d in drivers:
+        if not isinstance(d, dict) or not d.get("baseUrl") or d.get("enabled") is False:
+            continue
+        if not (d.get("kind") == "hub" or d.get("protocol") == "room_hub_v1"):
+            continue
+        if any(isinstance(l, dict) and l.get("id") == light_id and l.get("enabled") is not False
+               for l in d.get("lights") or []):
+            return str(d["baseUrl"]).rstrip("/"), str(d.get("header") or "X-Atom-Room")
+    return None
+
+
+def _mic_light_hub(hub, action, value):
+    """The mic light through the room hub (the service that keeps its daemon): off, on, dim, N %, #rrggbb."""
+    base, header = hub
+    v = str(value or "").strip().lower()
+    if action == "status":
+        with urllib.request.urlopen(base + "/api/state", timeout=8) as resp:
+            return json.dumps({"ok": True, "state": (json.loads(resp.read().decode()).get("lights") or {}).get("mic")})
+    if action == "off" or v in ("0", "off", "false"):
+        body = {"on": False}
+    elif action == "dim" or v == "dim":
+        body = {"bright": 5}
+    elif re.fullmatch(r"#?[0-9a-f]{6}", v):
+        body = {"color": "#" + v.lstrip("#")}
+    elif v.rstrip("%").isdigit():
+        body = {"bright": max(1, min(100, int(v.rstrip("%"))))}
+    else:
+        body = {"on": True}
+    req = urllib.request.Request(base + "/api/lights/mic", data=json.dumps(body).encode(), method="POST",
+                                 headers={"Content-Type": "application/json", header: "1"})
+    try:
+        with urllib.request.urlopen(req, timeout=9) as resp:
+            st = (json.loads(resp.read().decode()).get("lights") or {}).get("mic") or {}
+    except urllib.error.HTTPError as e:
+        with e:
+            return json.dumps({"ok": False, "error": f"HTTP {e.code}: {e.read().decode(errors='replace')[:200]}"})
+    return json.dumps({"ok": True, "state": {k: st.get(k) for k in ("on", "mode", "color", "bright", "status")}})
+
+
 def _mic_light(action, value):
+    hub = _hub_light("mic")
+    if hub:     # the room service owns the light (a second quadcastrgb can't open it)
+        try:
+            return _mic_light_hub(hub, action, value)
+        except (OSError, ValueError) as e:
+            return json.dumps({"ok": False, "error": f"the room service didn't answer: {e}"})
     if not shutil.which("quadcastrgb"):
         return json.dumps({"ok": False, "error": "quadcastrgb is not installed"})
     if action == "off" or str(value).strip().lower() in ("0", "off", "false"):

@@ -24,7 +24,11 @@ FocusScope {
     readonly property bool showLamp: lights.lampReachable
     readonly property bool showStrip: lights.stripEnabled
     readonly property bool showScreen: lights.screenEnabled
-    readonly property int columns: (showLamp ? 1 : 0) + (showStrip ? 1 : 0) + (showScreen ? 1 : 0)
+    // the hub's extra lights, by id: the key string changes only when the set does, so the Repeater
+    // keeps its columns across polls (each column reads its light's live state by id)
+    readonly property string extraKey: JSON.stringify(lights.extraLights.map(l => l.id))
+    readonly property var extraIds: JSON.parse(extraKey)
+    readonly property int columns: (showLamp ? 1 : 0) + (showStrip ? 1 : 0) + (showScreen ? 1 : 0) + extraIds.length
     implicitWidth: columns > 1 ? columns * colW + (columns - 1) * u(25) : colW + u(40)
     // as tall as it needs, up to what the screen has above the bar (the laptop's): then it scrolls
     readonly property real maxH: Screen.height > 0 ? Screen.height - u(150) : col.implicitHeight
@@ -148,6 +152,8 @@ FocusScope {
     readonly property var stripDots: lights.stripSwatches
     readonly property color stripColour: lights.strip.color || "#ffffff"
     readonly property bool lampFree: lights.lampOn && !lights.lampFlow && !lights.lampScene          // white or colour by hand
+    readonly property var syncNames: (showStrip ? [lights.stripShortLabel] : []).concat(showLamp ? [lights.lampShortLabel] : [])
+        .concat(lights.extraLights.map(l => l.shortLabel))
     readonly property string syncSource: {
         if (lights.sync.screen === "theme" || !lights.sync.screen) return "the theme screen"
         const s = (lights.sync.screens || []).find(x => x.id === lights.sync.screen)
@@ -184,7 +190,8 @@ FocusScope {
                     text: !lights.present ? "Away from home" : lights.anyOn
                         ? [lights.lampOn ? lights.lampShortLabel + " on" : "",
                            lights.stripOn ? lights.stripShortLabel + " on" : "",
-                           lights.screenOn ? lights.displayShortLabel + " on" : ""].filter(x => x).join("  ·  ")
+                           lights.screenOn ? lights.displayShortLabel + " on" : ""]
+                          .concat(lights.extraLights.map(l => l.on ? l.shortLabel + " on" : "")).filter(x => x).join("  ·  ")
                         : "All off"
                     color: rp.pal.muted
                     font.family: Tokens.font.ui
@@ -562,11 +569,142 @@ FocusScope {
                     }
                 }
             }
+
+            // ------------------------------------------------------------------ the hub's extra lights
+            Repeater {
+                model: rp.extraIds
+                RowLayout {
+                    id: xc
+                    required property string modelData
+                    required property int index
+                    readonly property var light: lights.extraLights.find(l => l.id === modelData) || null
+                    readonly property bool first: index === 0 && !rp.showLamp && !rp.showStrip && !rp.showScreen
+                    Layout.alignment: Qt.AlignTop
+                    Layout.fillHeight: true
+                    spacing: rp.u(12)
+                    Rectangle {
+                        visible: !xc.first
+                        Layout.fillHeight: true
+                        Layout.preferredWidth: 1
+                        color: C.alpha(rp.pal.edge, Tokens.alpha.outline)
+                    }
+                    ColumnLayout {
+                        visible: xc.light !== null
+                        Layout.preferredWidth: rp.colW
+                        Layout.maximumWidth: rp.colW
+                        Layout.alignment: Qt.AlignTop
+                        spacing: rp.u(10)
+                        readonly property var l: xc.light || ({ id: "", label: "", icon: "", offIcon: "", summary: "",
+                            on: false, wantOn: false, busy: false, trouble: false, unplugged: false, error: "",
+                            bright: 0, speed: 50, mode: "", coloured: true, color: "#ffffff", swatches: [], effects: [] })
+                        id: xcol
+                        Tile {
+                            Layout.fillWidth: true
+                            pal: rp.pal; ui: rp.ui
+                            icon: xcol.l.unplugged ? "usb_off" : xcol.l.on ? xcol.l.icon : xcol.l.offIcon
+                            label: xcol.l.label
+                            sub: xcol.l.summary
+                            on: xcol.l.on
+                            busy: xcol.l.busy
+                            onToggled: if (!xcol.l.unplugged) lights.setLight(xcol.l.id, { on: !xcol.l.wantOn })
+                        }
+                        Rectangle {     // can't drive it: why, and a way to try again
+                            visible: xcol.l.trouble
+                            Layout.fillWidth: true
+                            implicitHeight: xTroubleCol.implicitHeight + rp.u(20)
+                            radius: rp.u(14)
+                            color: C.alpha(rp.pal.warn, 0.1)
+                            border.width: 1
+                            border.color: C.alpha(rp.pal.warn, 0.35)
+                            ColumnLayout {
+                                id: xTroubleCol
+                                x: rp.u(12); y: rp.u(10)
+                                width: parent.width - rp.u(24)
+                                spacing: rp.u(8)
+                                Text {
+                                    Layout.fillWidth: true
+                                    text: xcol.l.error || (xcol.l.label + " didn't answer.")
+                                    wrapMode: Text.WordWrap
+                                    color: rp.pal.fgDim
+                                    font.family: Tokens.font.ui
+                                    font.pixelSize: rp.u(11)
+                                }
+                                Chip {
+                                    pal: rp.pal; ui: rp.ui; small: true
+                                    glyph: "refresh"; text: "Try again"
+                                    onClicked: lights.setLight(xcol.l.id, { on: xcol.l.wantOn })
+                                }
+                            }
+                        }
+                        Level {
+                            Layout.fillWidth: true
+                            pal: rp.pal; ui: rp.ui
+                            icon: "brightness_6"
+                            label: "Light level"
+                            value: xcol.l.bright / 100
+                            dim: !xcol.l.on
+                            onMoved: v => lights.setLightBright(xcol.l.id, v * 100)
+                            onIconClicked: lights.setLight(xcol.l.id, { on: !xcol.l.wantOn })
+                        }
+                        HueField {
+                            Layout.fillWidth: true
+                            pal: rp.pal; ui: rp.ui
+                            readonly property color c: xcol.l.color
+                            hue: Math.max(0, Math.round(c.hsvHue * 359))
+                            sat: Math.round(c.hsvSaturation * 100)
+                            engaged: xcol.l.on && xcol.l.coloured && !lights.sync.on
+                            onPicked: (h, s) => lights.setLight(xcol.l.id, { color: String(Qt.hsva(h / 360, s / 100, 1, 1)) })
+                        }
+                        Swatches {
+                            Layout.fillWidth: true
+                            pal: rp.pal; ui: rp.ui
+                            colours: xcol.l.swatches
+                            current: xcol.l.coloured && !lights.sync.on ? xcol.l.swatches.map(c => String(c).toLowerCase()).indexOf(xcol.l.color.toLowerCase()) : -1
+                            onPicked: i => lights.setLight(xcol.l.id, { color: String(xcol.l.swatches[i]) })
+                        }
+                        RowLayout {
+                            visible: xcol.l.effects.length > 0
+                            Layout.fillWidth: true
+                            Layout.topMargin: rp.u(2)
+                            Caption { pal: rp.pal; ui: rp.ui; text: "Effect"; Layout.fillWidth: true }
+                            Repeater {      // the effect's pace (a steady light has none)
+                                model: xcol.l.mode === "solid" ? [] : [{ v: 25, text: "Calm" }, { v: 55, text: "Normal" }, { v: 85, text: "Lively" }]
+                                Text {
+                                    required property var modelData
+                                    readonly property bool cur: Math.abs(xcol.l.speed - modelData.v) <= 15
+                                    text: modelData.text
+                                    color: cur ? rp.pal.primary : xsm.containsMouse ? rp.pal.fg : rp.pal.muted
+                                    font.family: Tokens.font.ui
+                                    font.weight: cur ? Font.DemiBold : Font.Medium
+                                    font.pixelSize: rp.u(11)
+                                    MouseArea { id: xsm; anchors.fill: parent; anchors.margins: -rp.u(4); hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: lights.setLight(xcol.l.id, { speed: parent.modelData.v }) }
+                                }
+                            }
+                        }
+                        Flow {
+                            visible: xcol.l.effects.length > 0
+                            Layout.fillWidth: true
+                            spacing: rp.u(6)
+                            Repeater {
+                                model: xcol.l.effects
+                                Chip {
+                                    required property var modelData
+                                    pal: rp.pal; ui: rp.ui; small: true
+                                    glyph: modelData.glyph || ""
+                                    text: modelData.text || modelData.id
+                                    selected: xcol.l.on && xcol.l.mode === modelData.id
+                                    onClicked: lights.setLight(xcol.l.id, { mode: modelData.id })
+                                }
+                            }
+                        }
+                    }
+                }
+            }
         }
 
         // ------------------------------------------------------------------ wallpaper colour sync
         Rectangle {
-            visible: lights.roomReachable && (rp.showStrip || rp.showLamp)
+            visible: lights.roomReachable && (rp.showStrip || rp.showLamp || rp.extraIds.length > 0)
             Layout.fillWidth: true
             implicitHeight: syncCol.implicitHeight + rp.u(20)
             radius: rp.u(18)
@@ -587,16 +725,17 @@ FocusScope {
                         icon: "wallpaper"
                         label: "Match wallpaper"
                         sub: lights.sync.problem ? lights.sync.problem
-                           : rp.showStrip ? (lights.sync.on ? lights.stripShortLabel + ": primary, " + lights.lampShortLabel.toLowerCase() + ": tertiary, from " + rp.syncSource
-                                                            : "Lights follow your wallpaper's colours")
-                           : lights.sync.on ? lights.lampShortLabel + " follows the tertiary colour, from " + rp.syncSource
-                           : lights.lampShortLabel + " follows your wallpaper's colour"
+                           : rp.syncNames.length === 0 ? "Lights follow your wallpaper's colours"
+                           : rp.syncNames.join(", ").replace(/, ([^,]*)$/, " and $1")
+                             + (rp.syncNames.length === 1 ? " follows " : " follow ")
+                             + (lights.sync.on ? "the colours of " + rp.syncSource : "your wallpaper's colours")
                         on: lights.sync.on
                         onToggled: lights.setSync({ on: !lights.sync.on })
                     }
                     Repeater {      // what they got
                         model: lights.sync.on && lights.sync.colours
                                ? (rp.showStrip ? [{ g: lights.stripIcon, c: lights.sync.colours.strip }] : []).concat(rp.showLamp ? [{ g: lights.lampIcon, c: lights.sync.colours.lamp }] : [])
+                                 .concat(lights.extraLights.filter(l => lights.sync.colours[l.id]).map(l => ({ g: l.icon, c: lights.sync.colours[l.id] })))
                                : []
                         Rectangle {
                             required property var modelData
