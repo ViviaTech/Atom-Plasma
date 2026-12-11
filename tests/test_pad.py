@@ -54,5 +54,42 @@ class Games(unittest.TestCase):
         self.assertFalse(pad.is_game({"cls": "x", "pid": 999999999}))           # (gone)
 
 
+class Modes(unittest.TestCase):
+    """pick() / flip(): the mode, and View + Menu held (a choice that belongs to the window in front)."""
+
+    def test_automatic(self):
+        self.assertEqual(pad.pick(game=True), "game")
+        self.assertEqual(pad.pick(game=False), "desktop")
+        self.assertEqual(pad.pick(game=False, osk=True), "osk")
+        self.assertEqual(pad.pick(game=False, shell="launcher"), "shell")
+        self.assertEqual(pad.pick(game=True, shell="launcher"), "game")     # (game mode reads nothing anyway)
+
+    def test_chord_in_a_game_and_back(self):
+        choice = pad.flip(game=True)
+        self.assertEqual(choice, "desktop")                     # (a game's launcher: the pointer)
+        self.assertEqual(pad.pick(game=True, choice=choice), "desktop")
+        self.assertIsNone(pad.flip(game=True, choice=choice))   # (again: automatic, so game mode, not a hold)
+        # the old bug: "back" held game mode for good, and the desktop after the game had a dead controller
+
+    def test_chord_on_the_desktop(self):
+        self.assertEqual(pad.flip(game=False), "game")          # (a game Atom doesn't know)
+        self.assertIsNone(pad.flip(game=False, choice="game"))
+
+    def test_another_window_starts_automatic(self):
+        # (the launcher in desktop mode starts the game: the game's window has no choice, so it gets the controller)
+        self.assertEqual(pad.pick(game=True, choice=None), "game")
+
+    def test_under_a_hold_from_settings(self):
+        self.assertEqual(pad.pick(game=True, hold="desktop"), "desktop")
+        self.assertEqual(pad.flip(game=True, hold="desktop"), "game")
+        self.assertIsNone(pad.flip(game=True, hold="desktop", choice="game"))
+        self.assertEqual(pad.pick(game=False, hold="game"), "game")
+        self.assertEqual(pad.flip(game=False, hold="game"), "desktop")
+
+    def test_a_choice_wins_over_the_keyboard_and_the_shell(self):
+        self.assertEqual(pad.pick(game=False, osk=True, choice="game"), "game")
+        self.assertEqual(pad.pick(game=True, shell="power", choice="desktop"), "shell")
+
+
 if __name__ == "__main__":
     unittest.main()

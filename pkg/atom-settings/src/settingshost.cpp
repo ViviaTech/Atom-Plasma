@@ -492,7 +492,9 @@ void SettingsHost::buildSearchIndex()
     addEntry(QStringLiteral("atom_features"), QStringLiteral("This machine"), QStringLiteral("Boot & login theme"), QStringLiteral("limine plymouth splash plasmalogin"));
     addEntry(QStringLiteral("atom_features"), QStringLiteral("This machine"), QStringLiteral("TV Focus & Room lights"), QStringLiteral("tv display switch room smart lights connector"));
     addEntry(QStringLiteral("atom_battery"), QStringLiteral("While it's on"), QStringLiteral("Battery saver actions"), QStringLiteral("60hz keyboard lights power save unplug"));
+    addEntry(QStringLiteral("atom_pad"), QStringLiteral("Game and desktop"), QStringLiteral("Switch between the game and the desktop"), QStringLiteral("view menu hold game mode desktop pointer mouse launcher frozen stuck exit escape quit"));
     addEntry(QStringLiteral("atom_pad"), QStringLiteral("Mode"), QStringLiteral("Controller mode"), QStringLiteral("automatic desktop game mode xbox"));
+    addEntry(QStringLiteral("atom_pad"), QStringLiteral("Buttons"), QStringLiteral("What each controller button does"), QStringLiteral("buttons help how guide share map xbox gamepad launcher shortcuts"));
     addEntry(QStringLiteral("atom_pad"), QStringLiteral("Sticks"), QStringLiteral("Stick speed & dead zone"), QStringLiteral("pointer scroll left right stick"));
     addEntry(QStringLiteral("atom_pad"), QStringLiteral("On-screen keyboard"), QStringLiteral("Controller keyboard"), QStringLiteral("osk virtual keyboard top bottom"));
 

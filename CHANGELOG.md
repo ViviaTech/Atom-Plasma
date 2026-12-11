@@ -21,6 +21,18 @@
 - Fixed: with the other screens off (TV focus, a monitor unplugged), their desk clocks piled up on the screen
   that was left.
 
+**Controller**
+- Settings, Controller explains the controller: a card on top for View + Menu (held a second: switch between the
+  game and the desktop) and what every button does on the desktop, in a game, on the on-screen keyboard and in
+  the launcher. Searching Settings for "frozen" or "buttons" finds it.
+- View + Menu now switches only the window in front, until it closes: a game's launcher can have the pointer
+  and the game it starts still gets the controller.
+- Fixed: switching back to the game with View + Menu kept game mode on for good, so the desktop after the game
+  had a dead controller.
+- Fixed: a game could keep View and Menu pressed after the switch (the controller was taken while they were
+  still down). Holding them while the launcher was open no longer leaves a half-held switch behind.
+- The Controller mode picked in Settings now survives a restart of the controller service.
+
 ## 1.2.1 (2026-12-07)
 
 **Voice Agent: hearing**

@@ -1,5 +1,7 @@
 // Atom › Controller page matching studies/settings-final.html.
 // Edits stage into AtomBackend.dirty and commit via the footer's explicit Apply pill.
+// It's also where people learn the controller: the View + Menu card on top and the button lists
+// (keep them in step with bin/pad.py's docstring and the launcher's onButton).
 import QtQuick
 import QtQuick.Layouts
 import AtomSkin 1.0
@@ -23,18 +25,112 @@ Item {
         { id: "game", title: "Game", sub: "Left to the game", glyph: "stadia_controller" }
     ]
 
-    readonly property var buttonMap: [
-        { keys: ["A"], desc: "Click · Enter after the D-pad" },
-        { keys: ["B"], desc: "Esc" },
-        { keys: ["X"], desc: "Right click · Menu" },
-        { keys: ["Y"], desc: "On-screen keyboard" },
-        { keys: ["LB", "RB"], desc: "Previous / next tab" },
-        { keys: ["LT", "RT"], desc: "Back / forward" },
-        { keys: ["View"], desc: "Every window" },
-        { keys: ["Menu"], desc: "The window before" },
-        { keys: ["Guide"], desc: "The launcher · held: power" },
-        { keys: ["Share"], desc: "A screenshot" }
+    readonly property string modeHelp: "Every window's usual mode. View + Menu held for a second switches the window in front."
+
+    // What each button does, by where you are ("+" joins a chord's buttons)
+    readonly property var buttonGroups: [
+        { title: "ON THE DESKTOP", note: "", rows: [
+            { keys: ["LS"], desc: "The pointer · click the stick: slow and precise" },
+            { keys: ["RS"], desc: "Scrolling, both ways · click: middle click" },
+            { keys: ["D-pad"], desc: "Arrow keys" },
+            { keys: ["A"], desc: "Click · Enter after the D-pad" },
+            { keys: ["B"], desc: "Esc" },
+            { keys: ["X"], desc: "Right click · Menu key after the D-pad" },
+            { keys: ["Y"], desc: "On-screen keyboard" },
+            { keys: ["LB", "RB"], desc: "Previous / next tab" },
+            { keys: ["LT", "RT"], desc: "Back / forward" },
+            { keys: ["View"], desc: "Every window (Overview)" },
+            { keys: ["Menu"], desc: "The window before (Alt+Tab)" },
+            { keys: ["Guide"], desc: "The launcher · held: the power page" },
+            { keys: ["Share"], desc: "A screenshot" },
+            { keys: ["View", "+", "Menu"], desc: "Held 1 s: game mode for this window" }
+        ] },
+        { title: "IN A GAME", note: "Steam, Proton and Wine, Lutris, Heroic and gamescope games get the controller to themselves. Atom only listens for these:", rows: [
+            { keys: ["Guide"], desc: "Held: the launcher (the game steps aside)" },
+            { keys: ["View", "+", "Menu"], desc: "Held 1 s: desktop mode for this window" }
+        ] },
+        { title: "ON-SCREEN KEYBOARD", note: "", rows: [
+            { keys: ["D-pad"], desc: "Walk the keys" },
+            { keys: ["A"], desc: "Type the key" },
+            { keys: ["B"], desc: "Hide the keyboard" },
+            { keys: ["X"], desc: "Backspace" },
+            { keys: ["Y"], desc: "Space" },
+            { keys: ["LB", "RB"], desc: "Move the text cursor" },
+            { keys: ["LT"], desc: "Shift" },
+            { keys: ["RT"], desc: "The next set of keys" },
+            { keys: ["View"], desc: "Move it to the top or the bottom" },
+            { keys: ["Menu"], desc: "Enter" }
+        ] },
+        { title: "IN THE LAUNCHER", note: "", rows: [
+            { keys: ["D-pad"], desc: "Move (the left stick too)" },
+            { keys: ["A"], desc: "Open" },
+            { keys: ["B"], desc: "Back · close" },
+            { keys: ["X"], desc: "Options for the app" },
+            { keys: ["LB", "RB"], desc: "Previous / next page" },
+            { keys: ["Y"], desc: "The Theme page" },
+            { keys: ["View"], desc: "Atom Manager" },
+            { keys: ["Menu"], desc: "The top bar (Atom's style)" },
+            { keys: ["Guide"], desc: "Close · held: the power page" }
+        ] }
     ]
+
+    // A controller button's name in a little keycap
+    component KeyBadge: Rectangle {
+        property string label: ""
+        property bool big: false
+        readonly property bool word: label.length > 1
+        width: Math.max(word ? (big ? 44 : 30) : (big ? 34 : 24), badgeText.implicitWidth + (big ? 20 : 10))
+        height: big ? 34 : 24
+        radius: word ? (big ? 10 : 7) : height / 2
+        color: Skin.glass2 ?? Qt.rgba(1, 1, 1, 0.12)
+        border.width: 1.2
+        border.color: C.alpha(Skin.ink ?? "#e6e8f0", 0.45)
+
+        Text {
+            id: badgeText
+            anchors.centerIn: parent
+            text: parent.label
+            color: Skin.ink ?? "#e6e8f0"
+            font.family: Skin.uiFont || "Inter"
+            font.pixelSize: parent.big ? 15 : 12
+            font.weight: Font.Bold
+        }
+    }
+
+    // A row of keycaps ("+" between a chord's buttons)
+    component KeyCombo: Row {
+        property var keys: []
+        property bool big: false
+        spacing: big ? 8 : 4
+
+        Repeater {
+            model: parent.keys
+            delegate: Item {
+                required property string modelData
+                readonly property bool join: modelData === "+"
+                width: join ? plusText.implicitWidth + 2 : badge.width
+                height: badge.height
+
+                Text {
+                    id: plusText
+                    visible: parent.join
+                    anchors.centerIn: parent
+                    text: "+"
+                    color: Skin.ink2 ?? "#a9b1d6"
+                    font.family: Skin.uiFont || "Inter"
+                    font.pixelSize: badge.big ? 18 : 13
+                    font.weight: Font.DemiBold
+                }
+
+                KeyBadge {
+                    id: badge
+                    visible: !parent.join
+                    big: parent.parent.big
+                    label: parent.join ? "" : parent.modelData
+                }
+            }
+        }
+    }
 
     implicitWidth: 1000
     implicitHeight: pageCol.implicitHeight
@@ -47,6 +143,91 @@ Item {
             top: parent.top
         }
         spacing: 0
+
+        // The one thing to know: View + Menu gives the pointer back (and the controller back to the game)
+        Rectangle {
+            id: switchCard
+            Layout.fillWidth: true
+            Layout.maximumWidth: 1000
+            Layout.topMargin: 34
+            implicitHeight: switchRow.implicitHeight + 48
+            radius: 18
+            color: Skin.panel ?? Qt.rgba(0.08, 0.08, 0.12, 0.52)
+            border.width: 1
+            border.color: Skin.rim ?? Qt.rgba(1, 1, 1, 0.11)
+
+            GridLayout {
+                id: switchRow
+                anchors {
+                    left: parent.left
+                    right: parent.right
+                    verticalCenter: parent.verticalCenter
+                    leftMargin: 26
+                    rightMargin: 26
+                }
+                columns: padPage.width >= 640 ? 2 : 1
+                columnSpacing: 30
+                rowSpacing: 18
+
+                ColumnLayout {
+                    Layout.alignment: Qt.AlignVCenter | Qt.AlignHCenter
+                    spacing: 10
+
+                    KeyCombo {
+                        Layout.alignment: Qt.AlignHCenter
+                        keys: ["View", "+", "Menu"]
+                        big: true
+                    }
+
+                    Text {
+                        Layout.alignment: Qt.AlignHCenter
+                        text: "HOLD 1 SECOND"
+                        color: Skin.ink2 ?? "#a9b1d6"
+                        font.family: Skin.uiFont || "Inter"
+                        font.pixelSize: 12
+                        font.weight: Font.DemiBold
+                        font.letterSpacing: 1.15
+                    }
+                }
+
+                ColumnLayout {
+                    Layout.fillWidth: true
+                    spacing: 8
+
+                    Text {
+                        Layout.fillWidth: true
+                        text: "Switch between the game and the desktop"
+                        color: Skin.ink ?? "#e6e8f0"
+                        font.family: Skin.wideFont || "Hubot Sans"
+                        font.pixelSize: 20
+                        font.weight: Font.DemiBold
+                        font.variableAxes: ({ "wdth": 108, "wght": 600 })
+                        wrapMode: Text.WordWrap
+                    }
+
+                    Text {
+                        Layout.fillWidth: true
+                        text: "A game in front has the controller to itself. Hold View and Menu together to get the pointer back: for a game's launcher (Play, Options…), or a game that froze (reach the bar, close it, pick another window). Hold them again to give the controller back to the game."
+                        color: Skin.ink2 ?? "#a9b1d6"
+                        font.family: Skin.uiFont || "Inter"
+                        font.pixelSize: 15
+                        lineHeight: 1.4
+                        wrapMode: Text.WordWrap
+                    }
+
+                    Text {
+                        Layout.fillWidth: true
+                        text: "Only that window switches, until it closes: the game a launcher starts gets the controller as usual. The same hold gives the controller to a game Atom didn't recognise."
+                        color: Skin.ink2 ?? "#a9b1d6"
+                        opacity: 0.8
+                        font.family: Skin.uiFont || "Inter"
+                        font.pixelSize: 13
+                        lineHeight: 1.35
+                        wrapMode: Text.WordWrap
+                    }
+                }
+            }
+        }
 
         // Section 1: Mode
         Item {
@@ -86,7 +267,7 @@ Item {
                             title: modelData.title
                             subtitle: modelData.sub
                             glyph: modelData.glyph
-                            help: "View + Menu held for a second switches game mode anywhere."
+                            help: padPage.modeHelp
                             selected: padPage.curMode === modelData.id
                             groupTag: "pad:mode"
                             sectionItem: secMode
@@ -372,57 +553,68 @@ Item {
                     font.variableAxes: ({ "wdth": 108, "wght": 600 })
                 }
 
-                GridLayout {
-                    Layout.fillWidth: true
-                    Layout.maximumWidth: 1000
-                    Layout.topMargin: 20
-                    columns: 2
-                    columnSpacing: 40
-                    rowSpacing: 12
+                Repeater {
+                    model: padPage.buttonGroups
+                    delegate: ColumnLayout {
+                        id: group
+                        required property var modelData
+                        Layout.fillWidth: true
+                        Layout.maximumWidth: 1000
+                        spacing: 0
 
-                    Repeater {
-                        model: padPage.buttonMap
-                        delegate: RowLayout {
-                            required property var modelData
+                        Text {
+                            Layout.topMargin: 22
+                            Layout.bottomMargin: group.modelData.note ? 6 : 14
+                            text: group.modelData.title
+                            color: Skin.ink2 ?? "#a9b1d6"
+                            font.family: Skin.uiFont || "Inter"
+                            font.pixelSize: 12
+                            font.weight: Font.DemiBold
+                            font.letterSpacing: 1.15
+                        }
+
+                        Text {
+                            visible: !!group.modelData.note
                             Layout.fillWidth: true
-                            spacing: 14
+                            Layout.bottomMargin: 14
+                            text: group.modelData.note || ""
+                            color: Skin.ink2 ?? "#a9b1d6"
+                            opacity: 0.85
+                            font.family: Skin.uiFont || "Inter"
+                            font.pixelSize: 13
+                            lineHeight: 1.35
+                            wrapMode: Text.WordWrap
+                        }
 
-                            Row {
-                                Layout.preferredWidth: 78
-                                spacing: 4
+                        GridLayout {
+                            Layout.fillWidth: true
+                            columns: padPage.twoCols ? 2 : 1
+                            columnSpacing: 40
+                            rowSpacing: 12
 
-                                Repeater {
-                                    model: modelData.keys
-                                    delegate: Rectangle {
-                                        required property string modelData
-                                        readonly property bool isWideBadge: modelData.length > 1
-                                        width: Math.max(isWideBadge ? 30 : 24, bLab.implicitWidth + 10)
-                                        height: 24
-                                        radius: isWideBadge ? 7 : 12
-                                        color: Skin.glass2 ?? Qt.rgba(1, 1, 1, 0.12)
-                                        border.width: 1.2
-                                        border.color: C.alpha(Skin.ink ?? "#e6e8f0", 0.45)
+                            Repeater {
+                                model: group.modelData.rows
+                                delegate: RowLayout {
+                                    required property var modelData
+                                    Layout.fillWidth: true
+                                    Layout.preferredWidth: 1          // (equal columns, whatever the text)
+                                    spacing: 14
 
-                                        Text {
-                                            id: bLab
-                                            anchors.centerIn: parent
-                                            text: modelData
-                                            color: Skin.ink ?? "#e6e8f0"
-                                            font.family: Skin.uiFont || "Inter"
-                                            font.pixelSize: 12
-                                            font.weight: Font.Bold
-                                        }
+                                    KeyCombo {
+                                        Layout.preferredWidth: 108       // (one column on every list: fits View + Menu)
+                                        Layout.alignment: Qt.AlignVCenter
+                                        keys: modelData.keys
+                                    }
+
+                                    Text {
+                                        Layout.fillWidth: true
+                                        text: modelData.desc
+                                        color: Skin.ink2 ?? "#a9b1d6"
+                                        font.family: Skin.uiFont || "Inter"
+                                        font.pixelSize: 15
+                                        wrapMode: Text.WordWrap
                                     }
                                 }
-                            }
-
-                            Text {
-                                Layout.fillWidth: true
-                                text: modelData.desc
-                                color: Skin.ink2 ?? "#a9b1d6"
-                                font.family: Skin.uiFont || "Inter"
-                                font.pixelSize: 15
-                                elide: Text.ElideRight
                             }
                         }
                     }
@@ -431,7 +623,7 @@ Item {
                 Rectangle {
                     Layout.fillWidth: true
                     Layout.maximumWidth: 1000
-                    Layout.topMargin: 18
+                    Layout.topMargin: 26
                     implicitHeight: steamNoteRow.implicitHeight + 32
                     radius: 16
                     color: Skin.panel ?? Qt.rgba(0.08, 0.08, 0.12, 0.52)
