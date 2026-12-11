@@ -50,6 +50,26 @@ class HomeData(unittest.TestCase):
         self.assertNotIn("logo", g)
         self.assertNotIn("org.kde.konsole.desktop", d["games"])
 
+    def test_grid_art_for_non_steam_games_and_custom_picks(self):
+        appid = 3993613248                           # a non-Steam game: rungameid = appid << 32 | 0x02000000
+        (self.apps[0] / "Port.desktop").write_text(
+            f"[Desktop Entry]\nName=Port\nExec=steam steam://rungameid/{appid << 32 | 0x02000000}\n")
+        grid = self.tmp / "userdata" / "300" / "config" / "grid"
+        grid.mkdir(parents=True)
+        for n in (f"{appid}.png", f"{appid}p.jpg", f"{appid}_hero.png", f"{appid}_logo.png", f"{appid}_icon.png",
+                  "638970_hero.jpg"):
+            (grid / n).write_bytes(b"x")
+        d = home.build(self.apps, self.cache, self.db, userdata=self.tmp / "userdata")
+        p = d["games"]["Port.desktop"]
+        self.assertEqual(p["header"], str(grid / f"{appid}.png"))
+        self.assertEqual(p["portrait"], str(grid / f"{appid}p.jpg"))
+        self.assertEqual(p["hero"], str(grid / f"{appid}_hero.png"))
+        self.assertEqual(p["logo"], str(grid / f"{appid}_logo.png"))
+        y = d["games"]["Yakuza 0.desktop"]           # a store game: the custom hero wins, the cache fills the rest
+        self.assertEqual(y["hero"], str(grid / "638970_hero.jpg"))
+        self.assertTrue(y["header"].endswith("header.jpg"))
+        self.assertEqual(home.grid_art(1, self.tmp / "nope"), {})
+
     def test_usage_adds_up_activities(self):
         u = home.build(self.apps, self.cache, self.db)["usage"]
         self.assertEqual(u["org.kde.konsole.desktop"], {"last": 300, "score": 12.5})

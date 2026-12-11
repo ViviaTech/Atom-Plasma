@@ -1,7 +1,8 @@
 """The launcher's own data (com.viviatech.launcher, "Atom Home"), what Kicker's models don't carry:
 
   games   Steam's art for the installed games (the library cache: cover, hero banner, logo, header), keyed
-          by the desktop file Steam made for each game (Exec ... steam://rungameid/<appid>)
+          by the desktop file Steam made for each game (Exec ... steam://rungameid/<appid>); art picked in Steam
+          (its grid folders) wins, and is a non-Steam game's only art
   usage   when each app was last used and how much (KActivities' score cache, what Kicker's recents read),
           keyed by desktop file id
   each game also carries Steam's own `played` (minutes) and `lastPlayed` (unix time) when Steam has them
@@ -72,6 +73,30 @@ def art(appid, cache=STEAM_CACHE):
         found = next((files[n] for n in names if n in files), None)
         if found:
             out[role] = str(found)
+    return out
+
+
+# the art the user picked in Steam (userdata/<account>/config/grid): a non-Steam game's only art, and what Steam
+# shows instead of the library cache's for a store game. Named by the 32-bit app id; a non-Steam game's rungameid
+# carries it in its top half (appid << 32 | 0x02000000).
+GRID = {"portrait": "p", "hero": "_hero", "logo": "_logo", "header": ""}
+GRID_TYPES = (".png", ".jpg", ".jpeg")
+
+
+def grid_art(appid, userdata=STEAM_USERDATA):
+    """A game's custom art in Steam's grid folders: role -> file path (the most recently changed account wins)."""
+    n = int(appid)
+    key = str(n >> 32 if n > 0xFFFFFFFF else n)
+    try:
+        dirs = sorted(Path(userdata).glob("*/config/grid"), key=lambda d: d.stat().st_mtime)
+    except OSError:
+        return {}
+    out = {}
+    for d in dirs:                                  # (oldest first: the newest account wins)
+        for role, suffix in GRID.items():
+            found = next((d / f"{key}{suffix}{t}" for t in GRID_TYPES if (d / f"{key}{suffix}{t}").is_file()), None)
+            if found:
+                out[role] = str(found)
     return out
 
 
@@ -147,7 +172,7 @@ def build(dirs=None, cache=STEAM_CACHE, db=ACTIVITY_DB, userdata=STEAM_USERDATA)
     before = dict(known)
     played = steam_playtime(userdata)
     for did, appid in steam_games(dirs).items():
-        a = art(appid, cache)
+        a = dict(art(appid, cache), **grid_art(appid, userdata))     # (the user's pick wins, role by role, as in Steam)
         games[did] = dict(a, appid=appid, **played.get(appid, {}))
         if a.get("hero"):
             light = banner_light(a["hero"], known)
