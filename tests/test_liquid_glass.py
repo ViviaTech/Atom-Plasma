@@ -117,10 +117,15 @@ class LiquidGlassTests(unittest.TestCase):
             d.ellipse([300, 40, 380, 120], fill=(255, 120, 60))
             src, out = os.path.join(tmp, "back.png"), os.path.join(tmp, "out.png")
             back.save(src)
+            # the scene and LiquidGlass side by side, without `import Atom` (see tests/qml/liquid_glass.qml)
+            scene = Path(tmp) / "scene"
+            scene.mkdir()
+            for f in (Path(__file__).parent / "qml" / "liquid_glass.qml", ATOM / "LiquidGlass.qml", ATOM / "liquid_glass.frag.qsb"):
+                shutil.copy(f, scene / f.name)
             env = dict(os.environ, QT_QPA_PLATFORM="offscreen", QT_QUICK_BACKEND="rhi", QSG_RHI_BACKEND="opengl",
                        QT_FORCE_STDERR_LOGGING="1", QT_SCALE_FACTOR="1")
-            run = subprocess.run(["qml6", "-I", str(util.ROOT / "qml"), str(Path(__file__).parent / "qml" / "liquid_glass.qml"),
-                                  "--", src, out], env=env, capture_output=True, text=True, timeout=60)
+            run = subprocess.run(["qml6", str(scene / "liquid_glass.qml"), "--", src, out],
+                                 env=env, capture_output=True, text=True, timeout=60)
             self.assertTrue(os.path.exists(out), run.stderr)
             noise = [line for line in run.stderr.splitlines()
                      if any(w in line for w in ("Error", "Binding loop", "is not defined", "Cannot", "Unable to assign", "timed out", "Mipmap"))]

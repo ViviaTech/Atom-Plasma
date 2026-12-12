@@ -1,10 +1,11 @@
 import QtQuick
 import QtQuick.Window
-import Atom
 
 // Atom's Liquid Glass (qml/Atom/LiquidGlass.qml), each material once over a test picture, saved for
-// tests/test_liquid_glass.py to hold against its golden image.
-//   qml6 tests/qml/liquid_glass.qml -- <backdrop.png> <out.png>
+// tests/test_liquid_glass.py to hold against its golden image. LiquidGlass comes from THIS file's folder:
+// the test copies it (and its .qsb) beside this file, because `import Atom` loads every Atom singleton,
+// and some need Plasma (CI has none). It also keeps LiquidGlass honest: QtQuick alone.
+//   qml6 <folder>/liquid_glass.qml -- <backdrop.png> <out.png>
 Window {
     id: win
     readonly property var args: Qt.application.arguments.slice(Qt.application.arguments.indexOf("--") + 1)
