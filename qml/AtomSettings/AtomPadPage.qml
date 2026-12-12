@@ -1,7 +1,8 @@
-// Atom › Controller page matching studies/settings-final.html.
+// Atom › Game Keeper page (was Controller; matching studies/settings-final.html): the controller, then Steam games.
 // Edits stage into AtomBackend.dirty and commit via the footer's explicit Apply pill.
 // It's also where people learn the controller: the View + Menu card on top and the button lists
-// (keep them in step with bin/pad.py's docstring and the launcher's onButton).
+// (keep them in step with bin/pad.py's docstring and the launcher's onButton). Steam games: Game Keeper's
+// options (atom/gamekeeper/options.py has the same keys and defaults) and the games handed over to it.
 import QtQuick
 import QtQuick.Layouts
 import AtomSkin 1.0
@@ -15,6 +16,19 @@ Item {
     required property var nav
 
     readonly property var padData: AtomBackend.pad || ({})
+    readonly property var keeper: AtomBackend.keeper || ({})
+    readonly property string keeperLine: {
+        const parts = [];
+        const tools = padPage.keeper.proton || [];
+        const latest = tools.find(t => t.role === "latest") || tools[0];
+        if (latest)
+            parts.push(latest.name + " " + latest.version);
+        if (padPage.keeper.driver)
+            parts.push("NVIDIA " + padPage.keeper.driver);
+        if (padPage.keeper.lastCheck)
+            parts.push("checked " + padPage.keeper.lastCheck);
+        return parts.join("  ·  ");
+    }
     readonly property bool twoCols: width >= 960
     readonly property string curMode: String(padData.mode || "auto").toLowerCase()
     readonly property string curOskPos: String(padData.oskPosition || "bottom").toLowerCase()
@@ -75,6 +89,57 @@ Item {
     ]
 
     // A controller button's name in a little keycap
+    // A Game Keeper option: a row with its toggle (inline components see no ids of this file: all comes in)
+    component KeeperRow: AtomListRow {
+        id: keeperRow
+        required property string opt
+        Layout.fillWidth: true
+        Layout.maximumWidth: 1000
+        quiet: true
+
+        AtomToggle {
+            anchors.verticalCenter: parent.verticalCenter
+            nav: keeperRow.nav
+            fkey: "keeper:" + keeperRow.opt
+            tip: keeperRow.title
+            help: keeperRow.subtitle
+            checked: (AtomBackend.keeper || {})[keeperRow.opt] === true
+            sectionItem: keeperRow.sectionItem
+            onToggled: nextVal => AtomBackend.setKeeperOption(keeperRow.opt, nextVal)
+        }
+    }
+
+    component KeeperHeading: ColumnLayout {
+        id: keeperHeading
+        property string text: ""
+        property string note: ""
+        Layout.fillWidth: true
+        Layout.maximumWidth: 1000
+        Layout.topMargin: 26
+        Layout.bottomMargin: 6
+        spacing: 6
+
+        Text {
+            text: keeperHeading.text
+            color: Skin.ink2 ?? "#a9b1d6"
+            font.family: Skin.uiFont || "Inter"
+            font.pixelSize: 12
+            font.weight: Font.DemiBold
+            font.letterSpacing: 1.15
+        }
+
+        Text {
+            Layout.fillWidth: true
+            visible: keeperHeading.note.length > 0
+            text: keeperHeading.note
+            color: Skin.ink2 ?? "#a9b1d6"
+            font.family: Skin.uiFont || "Inter"
+            font.pixelSize: 14
+            lineHeight: 1.35
+            wrapMode: Text.WordWrap
+        }
+    }
+
     component KeyBadge: Rectangle {
         property string label: ""
         property bool big: false
@@ -659,6 +724,148 @@ Item {
                             lineHeight: 1.4
                             wrapMode: Text.WordWrap
                         }
+                    }
+                }
+            }
+        }
+
+        // Section 5: Steam games (Game Keeper's tuning: atom/gamekeeper; options.py has the same keys)
+        Item {
+            id: secKeeper
+            Layout.fillWidth: true
+            Layout.topMargin: 44
+            implicitHeight: keeperCol.implicitHeight
+
+            ColumnLayout {
+                id: keeperCol
+                anchors {
+                    left: parent.left
+                    right: parent.right
+                    top: parent.top
+                }
+                spacing: 0
+
+                Text {
+                    text: "Steam games"
+                    color: Skin.ink ?? "#e6e8f0"
+                    font.family: Skin.wideFont || "Hubot Sans"
+                    font.pixelSize: 24
+                    font.weight: Font.DemiBold
+                    font.variableAxes: ({ "wdth": 108, "wght": 600 })
+                }
+
+                Text {
+                    Layout.fillWidth: true
+                    Layout.maximumWidth: 1000
+                    Layout.topMargin: 8
+                    text: padPage.keeper.steam === true
+                        ? "Game Keeper watches Steam's Proton builds and shader caches, and tunes the games you hand over to it."
+                          + (padPage.keeperLine.length > 0 ? "\n" + padPage.keeperLine : "")
+                        : "Steam isn't installed here: these wait for it."
+                    color: Skin.ink2 ?? "#a9b1d6"
+                    font.family: Skin.uiFont || "Inter"
+                    font.pixelSize: 15
+                    lineHeight: 1.4
+                    wrapMode: Text.WordWrap
+                }
+
+                KeeperHeading { text: "WATCHING" }
+
+                KeeperRow {
+                    nav: padPage.nav
+                    sectionItem: secKeeper
+                    opt: "notify"
+                    glyph: "notifications"
+                    title: "Notifications"
+                    subtitle: "Tell me what Game Keeper finds or does"
+                }
+
+                KeeperRow {
+                    nav: padPage.nav
+                    sectionItem: secKeeper
+                    opt: "driverNotice"
+                    glyph: "memory"
+                    title: "Driver changes"
+                    subtitle: "Say when the GPU driver changed: games compile their shaders again"
+                }
+
+                KeeperRow {
+                    nav: padPage.nav
+                    sectionItem: secKeeper
+                    opt: "cacheWatch"
+                    glyph: "cached"
+                    title: "Steam's shader cache"
+                    subtitle: "NVIDIA: Steam's cache breaks past 4 GiB. Say so, and give games handed over their own"
+                }
+
+                KeeperHeading { text: "OPT-IN"; note: "Off until you switch them on: they change things outside Atom." }
+
+                KeeperRow {
+                    nav: padPage.nav
+                    sectionItem: secKeeper
+                    opt: "protonAutoupdate"
+                    glyph: "system_update_alt"
+                    title: "Keep DW-Proton up to date"
+                    subtitle: "Installs each new release from dawn.wine; the one before stays as DW-Proton Previous"
+                }
+
+                KeeperRow {
+                    visible: padPage.keeper.nvidia === true
+                    nav: padPage.nav
+                    sectionItem: secKeeper
+                    opt: "nvidiaCacheEnv"
+                    glyph: "sd_card"
+                    title: "Bigger NVIDIA shader cache"
+                    subtitle: "12 GB and never pruned, for every app (from the next login)"
+                }
+
+                KeeperHeading {
+                    text: "GAMES HANDED OVER"
+                    note: "Games whose Steam launch options start with gamekeeper run %command%. To hand one over, run gamekeeper adopt and the game's app id (it waits for Steam to close)."
+                }
+
+                KeeperRow {
+                    nav: padPage.nav
+                    sectionItem: secKeeper
+                    opt: "performance"
+                    glyph: "bolt"
+                    title: "Performance mode"
+                    subtitle: "The performance power profile while playing (CachyOS game-performance)"
+                }
+
+                KeeperRow {
+                    nav: padPage.nav
+                    sectionItem: secKeeper
+                    opt: "sessionLog"
+                    glyph: "monitoring"
+                    title: "Session log"
+                    subtitle: "GPU heat and clocks, CPU, shader compiling: gamekeeper report"
+                }
+
+                KeeperRow {
+                    nav: padPage.nav
+                    sectionItem: secKeeper
+                    opt: "fpsLog"
+                    glyph: "speed"
+                    title: "FPS log"
+                    subtitle: "Frame times through MangoHud, its overlay kept invisible"
+                }
+
+                Repeater {
+                    model: padPage.keeper.games || []
+                    delegate: AtomListRow {
+                        required property var modelData
+                        Layout.fillWidth: true
+                        Layout.maximumWidth: 1000
+                        nav: padPage.nav
+                        quiet: true
+                        glyph: "sports_esports"
+                        title: modelData.name || modelData.appid
+                        subtitle: modelData.last ? "Last time: " + modelData.last : "No session yet"
+                        valueText: modelData.queued ? "Waits for Steam to close"
+                            : (modelData.handed ? (modelData.cache || "") : "Not in its launch options")
+                        valueSub: modelData.queued ? (modelData.cache || "") : ""
+                        sectionItem: secKeeper
                     }
                 }
             }

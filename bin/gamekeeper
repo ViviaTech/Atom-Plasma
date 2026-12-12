@@ -1,0 +1,21 @@
+#!/usr/bin/env python3
+"""Game Keeper's command (atom/gamekeeper; linked to ~/.local/bin/gamekeeper, which Steam launch options
+call: `gamekeeper run %command%`). If the package can't even load, `run` still starts the game as given."""
+import os
+import sys
+
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.realpath(__file__))))
+
+try:
+    from atom.gamekeeper.cli import main
+except Exception:
+    args = sys.argv[1:]
+    if args[:1] == ["run"]:
+        args = args[1:]
+        while args and args[0] in ("--dry-run", "--"):
+            args = args[1:]
+        if args:
+            os.execvp(args[0], args)
+    raise
+
+sys.exit(main())

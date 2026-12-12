@@ -4,7 +4,7 @@
     pad.py run                      the daemon (atom-plasma-pad.service)
     pad.py status                   what it's doing, as JSON: the controllers, the mode, the input used last
     pad.py mode auto|desktop|game   auto: game mode while a game has the focus; desktop / game: held there (Settings'
-                                    Controller mode; View + Menu still switches the window in front)
+                                    Game Keeper page, Mode; View + Menu still switches the window in front)
     pad.py layout                   the keyboard layout as the on-screen keyboard draws it (JSON)
 
 Desktop mode (Xbox names; another pad's face buttons by their place: X is the left one, Y the top one):
@@ -39,7 +39,7 @@ starts it and lets it commit text into the focused field), or, where that can't 
 support), the clipboard, which gets its own back.
 D-Bus: org.viviatech.AtomPad /Pad: Shell, Osk, Focus, Key, Text, Layout, Status, Mode.
 Settings (settings.json "pad", all optional): speed (pointer px/s at full tilt, 1700), scroll (wheel notches/s,
-18), deadzone (0.14), mode (auto | desktop | game: held from the start). Atom Settings' Controller page explains
+18), deadzone (0.14), mode (auto | desktop | game: held from the start). Atom Settings' Game Keeper page explains
 the buttons to people (keep its lists in step with this one).
 """
 import ctypes

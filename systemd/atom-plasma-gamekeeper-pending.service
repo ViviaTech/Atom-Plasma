@@ -1,0 +1,9 @@
+# Atom: Game Keeper applies launch-option changes queued while Steam ran (`gamekeeper adopt`); started by
+# atom-plasma-gamekeeper-steam.path (rice.py install writes it: it watches each Steam user's localconfig.vdf).
+[Unit]
+Description=Game Keeper: apply queued launch-option changes (Steam closed)
+
+[Service]
+Type=oneshot
+ExecStartPre=/bin/sleep 3
+ExecStart=%h/.config/plasma-rice/bin/gamekeeper _pending

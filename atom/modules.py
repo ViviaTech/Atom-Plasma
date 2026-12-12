@@ -2,7 +2,7 @@
 
 Three-tier module model:
   1. Native modules (`tier: "native"`): first-party core desktop capabilities woven into
-     Atom Core (gamepad, tv_focus, tiling, islands, battery_saver, keyboard_lights,
+     Atom Core (gamekeeper, tv_focus, tiling, islands, battery_saver, keyboard_lights,
      boot_theme, login_theme, room), auto-enabled from hardware/software capabilities.
   2. Built-in optional modules (`tier: "optional"`): self-contained integrations under
      `<repo>/modules/<id>/module.json`.
@@ -10,7 +10,8 @@ Three-tier module model:
      `~/.config/atom-plasma/modules/<id>/module.json`.
 
 Every module shares one contract: tri-state `mode` (`auto | on | off`), capability probes,
-declarative config `schema`, `systemd` units, lifecycle `setup` hooks (`enable`, `disable`,
+declarative config `schema`, `systemd` units (each may need its own capabilities: `unit_needs`
+{unit: [capability, ...]}, a unit whose needs this machine lacks is never enabled), lifecycle `setup` hooks (`enable`, `disable`,
 `install`, `doctor`), and UI extension metadata (`bar_slot`, `portal_kind`, `desk`, `ui`).
 Atom Core never hardcodes or branches on optional module IDs.
 """
@@ -85,13 +86,18 @@ NATIVE_MODULES = [
         "capabilities": ["plasma_login"],
     },
     {
-        "id": "gamepad",
-        "name": "Game controller",
-        "subtitle": "A game controller drives the desktop: pointer, scrolling, keys, the launcher, an on-screen keyboard",
+        "id": "gamekeeper",
+        "name": "Game Keeper",
+        "subtitle": "Games and the couch: a controller drives the desktop, and Steam games stay tuned (Proton, shader caches)",
         "icon": "sports_esports",
         "order": 70,
-        "capabilities": ["uinput"],
-        "systemd": ["atom-plasma-pad.service"],
+        "capabilities_any": ["uinput", "steam"],
+        "capability_missing": "a game controller (/dev/uinput + evdev) or Steam",
+        "systemd": ["atom-plasma-pad.service", "atom-plasma-gamekeeper.timer", "atom-plasma-gamekeeper-steam.path"],
+        "systemd_inactive": ["atom-plasma-gamekeeper.service", "atom-plasma-gamekeeper-pending.service"],
+        "unit_needs": {"atom-plasma-pad.service": ["uinput"],
+                       "atom-plasma-gamekeeper.timer": ["steam"],
+                       "atom-plasma-gamekeeper-steam.path": ["steam"]},
         "ui": {"settings_page": "pad"},
     },
     {
@@ -115,6 +121,10 @@ NATIVE_MODULES = [
 ]
 
 
+# ids a module had before (settings.json may still name them): new id -> old ids
+FORMER_IDS = {"gamekeeper": ("gamepad",)}
+
+
 def _alias_keys(mod_id):
     s = str(mod_id or "").strip().lower()
     if not s:
@@ -123,6 +133,11 @@ def _alias_keys(mod_id):
     for alt in (s.replace("-", "_"), s.replace("_", "-")):
         if alt not in out:
             out.append(alt)
+    for new, old in FORMER_IDS.items():
+        if s == new:
+            out.extend(o for o in old if o not in out)
+        elif s in old and new not in out:
+            out.append(new)
     return tuple(out)
 
 
@@ -203,6 +218,8 @@ def _normalize_entry(raw, tier, builtin, mdir):
         "default_enabled": raw.get("default_enabled") if isinstance(raw.get("default_enabled"), bool) else None,
         "systemd": systemd_units,
         "systemd_inactive": systemd_inactive,
+        "unit_needs": {str(u): [str(c) for c in (n or []) if isinstance(c, str)]
+                       for u, n in (raw.get("unit_needs") or {}).items() if isinstance(n, list)},
         "setup": setup,
         "lifecycle": lifecycle,
         "ui": ui,
@@ -298,6 +315,7 @@ CAP_LABELS = {
     "plymouth": "Plymouth",
     "plasma_login": "Plasma Login Manager",
     "uinput": "/dev/uinput + evdev",
+    "steam": "Steam",
     "room_drivers": "Local drivers (room.json)",
     "arch": "Arch/CachyOS",
 }
@@ -478,14 +496,21 @@ def control_tiles():
     return out
 
 
+def unit_wanted(mod, unit):
+    """Whether this machine has what one of `mod`'s units needs (manifest `unit_needs`)."""
+    f = caps.found()
+    return all(f.get(c, False) for c in (mod.get("unit_needs") or {}).get(unit, ()))
+
+
 def module_units(cfg=None):
-    """Systemd user units belonging to enabled modules (deduplicated, preserving order)."""
+    """Systemd user units belonging to enabled modules (deduplicated, preserving order; a unit whose
+    needs this machine lacks is left out)."""
     cfg = util.settings() if cfg is None else cfg
     out = []
     for m in discover():
         if is_enabled(m["id"], cfg):
             for u in m["systemd"]:
-                if u not in out:
+                if u not in out and unit_wanted(m, u):
                     out.append(u)
     return out
 
@@ -604,7 +629,8 @@ def _sync_units(mod, on):
         unit_file = units_dir / u
         if not unit_file.exists():
             continue
-        util.run("systemctl", "--user", "enable" if on else "disable", "--now", u, quiet=True, timeout=15)
+        want = on and unit_wanted(mod, u)
+        util.run("systemctl", "--user", "enable" if want else "disable", "--now", u, quiet=True, timeout=15)
 
 
 def _sync_hooks(mod, on, cfg):

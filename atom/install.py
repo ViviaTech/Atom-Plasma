@@ -10,7 +10,9 @@ something it didn't make (a file in the way is reported, not replaced).
   shortcuts  command launchers (Meta+Alt+N / B / Shift+N: next, previous, random wallpaper; Meta+Shift+W the
              Theme page; Meta+Alt+T tiling)
              and the Dolphin "Rice" menu for images; keys are only bound where nothing is bound yet
-  cli        ~/.local/bin/atom linked to bin/atom (with rice.py kept as a backwards-compatible entrypoint)
+  cli        ~/.local/bin/atom linked to bin/atom (with rice.py kept as a backwards-compatible entrypoint);
+             ~/.local/bin/gamekeeper to bin/gamekeeper (Steam launch options call it) and Game Keeper's
+             path unit (it watches each Steam user's localconfig.vdf)
   modules    optional & user drop-in module plasmoids, QML modules, systemd units and `install` hooks
   checks     the commands and Python modules the rice needs
 
@@ -114,6 +116,27 @@ ATOM_BIN = HOME / ".local/bin/atom"
 SETTINGS_BIN = HOME / ".local/bin/atom-settings"
 SETTINGS_WRAPPER = HOME / ".local/bin/systemsettings"
 TV_FOCUS_BIN = HOME / ".local/bin/tv-focus"
+GAMEKEEPER_BIN = HOME / ".local/bin/gamekeeper"
+GAMEKEEPER_PATH_UNIT = "atom-plasma-gamekeeper-steam.path"
+
+
+def gamekeeper_path_unit():
+    """Game Keeper's path unit: Steam rewrites localconfig.vdf when it exits, and launch-option changes queued
+    while it ran (`gamekeeper adopt`) go in then. One PathChanged per Steam user; None without Steam."""
+    files = sorted(f for d in (".local/share/Steam", ".steam/steam")
+                   for f in (HOME / d).glob("userdata/*/config/localconfig.vdf"))
+    seen, lines = set(), []
+    for f in files:
+        real = f.resolve()
+        if real not in seen:
+            seen.add(real)
+            lines.append(f"PathChanged={real}")
+    if not lines:
+        return None
+    return ("# Atom: Game Keeper applies queued launch-option changes once Steam closes (written by rice.py install).\n"
+            "[Unit]\nDescription=Game Keeper: apply queued launch-option changes once Steam closes\n\n"
+            "[Path]\n" + "\n".join(lines) + "\nUnit=atom-plasma-gamekeeper-pending.service\n\n"
+            "[Install]\nWantedBy=default.target\n")
 
 
 def pad_im_stale():
@@ -317,7 +340,7 @@ def install(dry=False):
         p.done.append("reload KWin scripts")
         if not dry:
             kwin.start_scripts(reload=True)
-    if caps.feature("gamepad", cfg) and pad_im_stale():     # (also sets it as KWin's input method, if none is)
+    if caps.feature("gamekeeper", cfg) and caps.found().get("uinput") and pad_im_stale():     # (also sets it as KWin's input method, if none is)
         p.run(str(ROOT / "pkg/atom-pad-im/build.sh"))
     if settings_stale():                # Atom Settings C++ host
         p.run(str(ROOT / "pkg/atom-settings/build.sh"))
@@ -328,6 +351,10 @@ def install(dry=False):
         p.write(APPS / "systemsettings.desktop", systemsettings_desktop(), ours_marker="X-AtomPlasma")
     if (ROOT / "bin/tv-focus.py").exists():
         p.link(TV_FOCUS_BIN, ROOT / "bin/tv-focus.py")
+    p.link(GAMEKEEPER_BIN, ROOT / "bin/gamekeeper")
+    unit = gamekeeper_path_unit()
+    if unit:
+        p.write(UNITS / GAMEKEEPER_PATH_UNIT, unit, ours_marker="Game Keeper")
     for i, (name, icon, cmd, _) in LAUNCHERS.items():
         p.write(APPS / f"{i}.desktop", launcher(name, icon, cmd), ours_marker="X-AtomPlasma")
     p.write(SERVICEMENUS / "rice.desktop", servicemenu(), ours_marker="X-AtomPlasma")

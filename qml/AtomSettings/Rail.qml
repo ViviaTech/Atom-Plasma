@@ -44,7 +44,7 @@ Item {
     function groupSubtitle(g) {
         if (!g) return ""
         if (g.id === "atom")
-            return "Theme · Manager · Features · Battery · Controller"
+            return "Theme · Manager · Features · Battery · Game Keeper"
         const ps = g.pages || []
         const names = []
         for (let i = 0; i < Math.min(3, ps.length); i++)

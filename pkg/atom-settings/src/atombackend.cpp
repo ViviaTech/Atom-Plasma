@@ -64,6 +64,24 @@ int modeToIndex(const QString &mode)
     return 0;
 }
 
+// Game Keeper's options: QML key, settings.json "gamekeeper" key, default. atom/gamekeeper/options.py has the
+// same keys and defaults (keep them in step); what is specific to a setup is opt-in (false).
+struct KeeperOpt {
+    const char *qml;
+    const char *key;
+    bool def;
+};
+const KeeperOpt kKeeperOpts[] = {
+    {"notify", "notify", true},
+    {"driverNotice", "driver_notice", true},
+    {"cacheWatch", "cache_watch", true},
+    {"protonAutoupdate", "proton_autoupdate", false},
+    {"nvidiaCacheEnv", "nvidia_cache_env", false},
+    {"performance", "performance", true},
+    {"sessionLog", "session_log", true},
+    {"fpsLog", "fps_log", false},
+};
+
 QString normalizePadMode(const QString &raw)
 {
     const QString s = raw.trimmed().toLower();
@@ -119,6 +137,11 @@ AtomBackend::AtomBackend(const QString &repoRoot, const QString &themeShotPath, 
         {QStringLiteral("summary"), QStringLiteral("Automatic")},
     };
     m_stagedPad = m_livePad;
+
+    for (const KeeperOpt &o : kKeeperOpts) {
+        m_liveKeeper.insert(QString::fromLatin1(o.qml), o.def);
+    }
+    m_stagedKeeper = m_liveKeeper;
 
     ProbeData empty;
     empty.version = QStringLiteral("1.1.5");
@@ -183,7 +206,16 @@ AtomBackend::ProbeData AtomBackend::probeSync(const QString &repoRoot)
         }
     }
 
-    // 5. Manager status cache
+    // 5. Game Keeper's status (Proton builds, games handed over, last sessions)
+    const QString keeperBin = QDir(repoRoot).filePath(QStringLiteral("bin/gamekeeper"));
+    if (QFileInfo::exists(keeperBin)) {
+        const QString out = runPython({keeperBin, QStringLiteral("status"), QStringLiteral("--json")}, 4000);
+        if (!out.isEmpty()) {
+            data.keeperStatus = QJsonDocument::fromJson(out.toUtf8()).object();
+        }
+    }
+
+    // 6. Manager status cache
     const QString xdgCache = qEnvironmentVariable("XDG_CACHE_HOME");
     const QString cacheBase = xdgCache.isEmpty() ? QDir::home().filePath(QStringLiteral(".cache")) : xdgCache;
     data.managerStatus = readJsonObj(QDir(cacheBase).filePath(QStringLiteral("rice/manager-status.json")));
@@ -311,12 +343,29 @@ void AtomBackend::applyProbe(const ProbeData &data)
     };
     m_stagedPad = m_livePad;
 
+    // Game Keeper: options + status
+    const QJsonObject keeperCfg = data.mergedSettings.value(QStringLiteral("gamekeeper")).toObject();
+    m_liveKeeper.clear();
+    for (const KeeperOpt &o : kKeeperOpts) {
+        m_liveKeeper.insert(QString::fromLatin1(o.qml), keeperCfg.value(QString::fromLatin1(o.key)).toBool(o.def));
+    }
+    const QJsonObject ks = data.keeperStatus;
+    m_liveKeeper.insert(QStringLiteral("steam"), ks.value(QStringLiteral("steam")).toBool(false));
+    m_liveKeeper.insert(QStringLiteral("nvidia"), ks.value(QStringLiteral("nvidia")).toBool(false));
+    m_liveKeeper.insert(QStringLiteral("driver"), ks.value(QStringLiteral("driver")).toString());
+    m_liveKeeper.insert(QStringLiteral("lastCheck"), ks.value(QStringLiteral("lastCheck")).toString());
+    m_liveKeeper.insert(QStringLiteral("proton"), ks.value(QStringLiteral("proton")).toArray().toVariantList());
+    m_liveKeeper.insert(QStringLiteral("games"), ks.value(QStringLiteral("games")).toArray().toVariantList());
+    m_liveKeeper.insert(QStringLiteral("nearLimit"), ks.value(QStringLiteral("nearLimit")).toArray().toVariantList());
+    m_stagedKeeper = m_liveKeeper;
+
     rebuildDoors(data);
     recomputeDirty();
 
     Q_EMIT featuresChanged();
     Q_EMIT batteryChanged();
     Q_EMIT padChanged();
+    Q_EMIT keeperChanged();
     Q_EMIT doorsChanged();
 }
 
@@ -553,6 +602,16 @@ void AtomBackend::setPadOption(const QString &key, const QVariant &value)
     Q_EMIT padChanged();
 }
 
+void AtomBackend::setKeeperOption(const QString &key, bool value)
+{
+    if (!m_stagedKeeper.contains(key) || m_stagedKeeper.value(key).toBool() == value) {
+        return;
+    }
+    m_stagedKeeper.insert(key, value);
+    recomputeDirty();
+    Q_EMIT keeperChanged();
+}
+
 void AtomBackend::recomputeDirty()
 {
     bool isDirty = false;
@@ -582,6 +641,15 @@ void AtomBackend::recomputeDirty()
         if (std::abs(m_stagedPad.value(QStringLiteral("deadzone")).toDouble()
                      - m_livePad.value(QStringLiteral("deadzone")).toDouble()) >= 0.001) {
             isDirty = true;
+        }
+    }
+    if (!isDirty) {
+        for (const KeeperOpt &o : kKeeperOpts) {
+            const QString k = QString::fromLatin1(o.qml);
+            if (m_stagedKeeper.value(k).toBool() != m_liveKeeper.value(k).toBool()) {
+                isDirty = true;
+                break;
+            }
         }
     }
 
@@ -645,6 +713,26 @@ void AtomBackend::applyChanges()
     padObj.insert(QStringLiteral("osk_position"), m_stagedPad.value(QStringLiteral("oskPosition"), QStringLiteral("bottom")).toString());
     userCfg.insert(QStringLiteral("pad"), padObj);
 
+    // 4. Game Keeper's options: only what differs from the defaults is written (a default changed later
+    // still reaches everyone who never touched that option)
+    bool keeperChangedNow = false;
+    QJsonObject keeperObj = userCfg.value(QStringLiteral("gamekeeper")).toObject();
+    for (const KeeperOpt &o : kKeeperOpts) {
+        const QString k = QString::fromLatin1(o.qml);
+        const bool v = m_stagedKeeper.value(k, o.def).toBool();
+        keeperChangedNow = keeperChangedNow || v != m_liveKeeper.value(k, o.def).toBool();
+        if (v == o.def) {
+            keeperObj.remove(QString::fromLatin1(o.key));
+        } else {
+            keeperObj.insert(QString::fromLatin1(o.key), v);
+        }
+    }
+    if (keeperObj.isEmpty()) {
+        userCfg.remove(QStringLiteral("gamekeeper"));
+    } else {
+        userCfg.insert(QStringLiteral("gamekeeper"), keeperObj);
+    }
+
     // Atomic write to ~/.config/atom-plasma/settings.json
     QDir().mkpath(QFileInfo(path).absolutePath());
     QSaveFile out(path);
@@ -673,13 +761,23 @@ void AtomBackend::applyChanges()
         QDBusConnection::sessionBus().asyncCall(msg);
     }
 
+    // Game Keeper acts on its options when its watcher runs: run it now (an opt-in switched off takes its
+    // change back, one switched on starts)
+    if (keeperChangedNow && m_stagedKeeper.value(QStringLiteral("steam")).toBool()) {
+        QProcess::startDetached(QStringLiteral("systemctl"),
+                                {QStringLiteral("--user"), QStringLiteral("start"), QStringLiteral("--no-block"),
+                                 QStringLiteral("atom-plasma-gamekeeper.service")});
+    }
+
     m_liveBattery = m_stagedBattery;
     m_livePad = m_stagedPad;
+    m_liveKeeper = m_stagedKeeper;
     recomputeDirty();
 
     Q_EMIT featuresChanged();
     Q_EMIT batteryChanged();
     Q_EMIT padChanged();
+    Q_EMIT keeperChanged();
     Q_EMIT applied();
 }
 
@@ -690,10 +788,12 @@ void AtomBackend::discardChanges()
     }
     m_stagedBattery = m_liveBattery;
     m_stagedPad = m_livePad;
+    m_stagedKeeper = m_liveKeeper;
     recomputeDirty();
     Q_EMIT featuresChanged();
     Q_EMIT batteryChanged();
     Q_EMIT padChanged();
+    Q_EMIT keeperChanged();
 }
 
 void AtomBackend::openThemeDoor(const QString &tab)

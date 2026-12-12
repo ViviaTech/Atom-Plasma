@@ -51,7 +51,7 @@ class ModuleDiscoveryAndSettings(unittest.TestCase):
         mods = {m["id"]: m for m in modules.discover()}
         # Native modules woven into Core
         for nid in ("tiling", "islands", "keyboard_lights", "battery_saver",
-                    "boot_theme", "login_theme", "gamepad", "tv_focus", "room"):
+                    "boot_theme", "login_theme", "gamekeeper", "tv_focus", "room"):
             self.assertIn(nid, mods)
             self.assertEqual(mods[nid]["tier"], "native")
             self.assertTrue(mods[nid]["builtin"])
@@ -77,6 +77,24 @@ class ModuleDiscoveryAndSettings(unittest.TestCase):
         star = next(o for o in mods["gemini"]["schema"] if o["key"] == "star_style")
         self.assertEqual(star["default"], "iridescent")
         self.assertEqual([o["value"] for o in star["options"]], ["iridescent", "google4"])
+
+    def test_game_keeper_keeps_the_controllers_former_id(self):
+        self.assertEqual(modules.get("gamepad")["id"], "gamekeeper")
+        self.assertEqual(modules.mode("gamekeeper", {"features": {"gamepad": "off"}}), "off")
+        self.assertEqual(modules.mode("gamekeeper", {"features": {"gamekeeper": "on", "gamepad": "off"}}), "on")
+
+    def test_a_unit_needs_its_own_capabilities(self):
+        from unittest import mock
+        gk = modules.get("gamekeeper")
+        with mock.patch.object(caps, "found", return_value={"uinput": False, "steam": True}):
+            self.assertTrue(modules.detected(gk))           # (Steam alone is enough for the module)
+            self.assertFalse(modules.unit_wanted(gk, "atom-plasma-pad.service"))
+            self.assertTrue(modules.unit_wanted(gk, "atom-plasma-gamekeeper.timer"))
+            units = modules.module_units({"features": {"gamekeeper": "on"}})
+            self.assertNotIn("atom-plasma-pad.service", units)
+            self.assertIn("atom-plasma-gamekeeper-steam.path", units)
+        with mock.patch.object(caps, "found", return_value={"uinput": False, "steam": False}):
+            self.assertFalse(modules.detected(gk))
 
     def test_custom_user_module_discovery_and_bar_order(self):
         custom = modules.USER_DIR / "chatgpt"

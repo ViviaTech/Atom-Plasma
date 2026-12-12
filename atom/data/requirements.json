@@ -15,7 +15,7 @@
         {"pkg": "base-devel"}, {"pkg": "git"}, {"pkg": "cmake"}, {"pkg": "ninja"}, {"pkg": "extra-cmake-modules"}, {"pkg": "vulkan-headers"}
       ],
       "features": {
-        "gamepad": [{"pkg": "python-evdev"}],
+        "gamekeeper": [{"pkg": "python-evdev"}],
         "claude": [{"pkg": "jq"}]
       },
       "recommended": [

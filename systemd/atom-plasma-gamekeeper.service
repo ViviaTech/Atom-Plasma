@@ -1,0 +1,12 @@
+# Atom: Game Keeper's watcher (atom/gamekeeper/check.py): driver changes, Steam's shader caches, and the
+# opt-ins (DW-Proton updates, the NVIDIA cache environment). Run by atom-plasma-gamekeeper.timer.
+[Unit]
+Description=Game Keeper: keep Proton and shader caches tuned
+After=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=%h/.config/plasma-rice/bin/gamekeeper check
+Nice=10
+IOSchedulingClass=idle
+TimeoutStartSec=45min

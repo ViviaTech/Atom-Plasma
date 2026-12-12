@@ -263,13 +263,13 @@ void SettingsHost::discoverMetadata()
                      true, false, 20, QStringLiteral("updates,update,doctor,health,credits,system,version,channel,rollback")),
         makeAtomPage(QStringLiteral("atom_features"), QStringLiteral("Features"), QStringLiteral("toggle_on"),
                      QStringLiteral("Native desktop modules on this machine, each on its own"),
-                     false, true, 30, QStringLiteral("features,native,modules,tiling,krohnkite,islands,colorizer,keyboard lights,boot,login,gamepad,tv focus,room,lights,capabilities")),
+                     false, true, 30, QStringLiteral("features,native,modules,tiling,krohnkite,islands,colorizer,keyboard lights,boot,login,game keeper,gamekeeper,gamepad,tv focus,room,lights,capabilities")),
         makeAtomPage(QStringLiteral("atom_battery"), QStringLiteral("Battery saver"), QStringLiteral("battery_saver"),
                      QStringLiteral("What changes while the laptop saves its battery"),
                      false, true, 40, QStringLiteral("battery,saver,power,refresh rate,60hz,laptop,unplug")),
-        makeAtomPage(QStringLiteral("atom_pad"), QStringLiteral("Controller"), QStringLiteral("sports_esports"),
-                     QStringLiteral("A game controller drives the desktop"),
-                     false, true, 50, QStringLiteral("controller,gamepad,xbox,pad,pointer,scroll,deadzone,osk,keyboard,couch")),
+        makeAtomPage(QStringLiteral("atom_pad"), QStringLiteral("Game Keeper"), QStringLiteral("sports_esports"),
+                     QStringLiteral("The controller, and Steam games kept tuned"),
+                     false, true, 50, QStringLiteral("game keeper,gamekeeper,games,controller,gamepad,xbox,pad,pointer,scroll,deadzone,osk,keyboard,couch,steam,proton,shader,cache")),
     };
 
     for (const QVariant &pv : atomPages) {
@@ -497,6 +497,8 @@ void SettingsHost::buildSearchIndex()
     addEntry(QStringLiteral("atom_pad"), QStringLiteral("Buttons"), QStringLiteral("What each controller button does"), QStringLiteral("buttons help how guide share map xbox gamepad launcher shortcuts"));
     addEntry(QStringLiteral("atom_pad"), QStringLiteral("Sticks"), QStringLiteral("Stick speed & dead zone"), QStringLiteral("pointer scroll left right stick"));
     addEntry(QStringLiteral("atom_pad"), QStringLiteral("On-screen keyboard"), QStringLiteral("Controller keyboard"), QStringLiteral("osk virtual keyboard top bottom"));
+    addEntry(QStringLiteral("atom_pad"), QStringLiteral("Steam games"), QStringLiteral("Proton and shader caches"), QStringLiteral("steam proton dw-proton update shader cache stutter nvidia driver 4 gib"));
+    addEntry(QStringLiteral("atom_pad"), QStringLiteral("Steam games"), QStringLiteral("Games handed over to Game Keeper"), QStringLiteral("adopt launch options profile performance mangohud fps session log report"));
 
     // Also index clean top keywords ONLY for KCMs without curated setting entries above
     QSet<QString> curatedPages;

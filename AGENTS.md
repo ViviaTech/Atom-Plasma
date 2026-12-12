@@ -28,7 +28,7 @@ The irreducible shell layer shared by every Atom install:
 
 ### Tier 2 — Native Modules (`tier: "native"`)
 First-party **core desktop capabilities** that belong to Atom Desktop's identity, ship in-tree, and auto-enable when the machine has the required hardware or dependency. Because they are native capabilities, **their implementation may remain woven into the core repo layout** (`atom/`, `bin/`, `qml/Atom/`, `qml/AtomSettings/`, `pkg/`, `plasmoids/`, `systemd/`), while registering through the unified module registry (`tier: "native"`, `auto | on | off`, capability probes, units, and settings):
-- **`gamepad`** — Couch/TV controller desktop navigation (`bin/pad.py`, `atom-plasma-pad.service`), Wayland input method (`pkg/atom-pad-im`), on-screen keyboard (`Keyboard.qml`), `Atom.Native` Gamepad integration, Controller settings page.
+- **`gamekeeper`** (Game Keeper; was `gamepad`, still read from settings) — the games package: couch/TV controller desktop navigation (`bin/pad.py`, `atom-plasma-pad.service`), Wayland input method (`pkg/atom-pad-im`), on-screen keyboard (`Keyboard.qml`), `Atom.Native` Gamepad integration; Steam game tuning (`atom/gamekeeper/`, `bin/gamekeeper` for Steam launch options, `atom-plasma-gamekeeper.timer` + `-steam.path`: Proton builds, shader caches, per-game profiles, session logs); its Settings page (Settings › Atom › Game Keeper). Each unit needs its own capability (`unit_needs`: the controller `uinput`, the tuning `steam`). Defaults suit anyone; what is specific to a setup (DW-Proton updates, the NVIDIA cache environment) is opt-in, and launch options change only for games handed over (`gamekeeper adopt`). The tuning imports nothing from the rest of Atom: a game launch must never depend on it.
 - **`tv_focus`** (`tv-focus`) — Single-TV display switch with EDID layout + window snapshot/restore (`bin/tv-focus.py`, `atom/js/tv-focus-*.js`, `displayd` disconnect recovery).
 - **`tiling`** — Per-screen auto-tiling via Krohnkite (`atom/tiling.py`, `bin/tiling.sh`, `com.viviatech.tiling`, `Meta+Alt+T`).
 - **`islands`** — Glass island bar layout via Panel Colorizer (`atom/panel.py`).
@@ -82,7 +82,7 @@ Execute incrementally, one tested phase/PR at a time:
    - Extract `bin/update-check.py` + timers into `modules/update-check/`, publishing structured state/events rather than coupling directly to Clawd.
 3. **Phase 3 — Native Room Connector & Native Module Polish:**
    - Refactor native `room` (`qml/Atom/RoomLight.qml`, `qml/Atom/panels/Room.qml`, Control Center room section) into a clean, device-agnostic **connector** that talks to user-provided local lighting drivers (shipping zero hardware-specific lamp/strip/screen drivers in the repo).
-   - Keep `gamepad`, `tv_focus`, `tiling`, `islands`, `battery_saver`, `keyboard_lights`, `boot_theme`, `login_theme`, and `room` woven cleanly in Core while uniformly registered as `tier: "native"` modules.
+   - Keep `gamekeeper`, `tv_focus`, `tiling`, `islands`, `battery_saver`, `keyboard_lights`, `boot_theme`, `login_theme`, and `room` woven cleanly in Core while uniformly registered as `tier: "native"` modules.
 4. **Phase 4 — Settings & UI Consolidation:**
    - Unify `AtomSettings` (`AtomFeaturesPage`, `AtomPadPage`, `AtomBatteryPage`) and `ThemeStudio` (`Misc Modules`) around the tiered model: Native Modules and their configuration live cleanly in `AtomSettings`; Optional/Drop-in Modules share one consistent management UX.
 5. **Phase 5 — Identity, CLI & Host Polish:**

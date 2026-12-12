@@ -21,8 +21,20 @@
 - Fixed: with the other screens off (TV focus, a monitor unplugged), their desk clocks piled up on the screen
   that was left.
 
+**Game Keeper** (Atom's games package: the controller, and Steam games kept tuned)
+- Game Keeper, which kept Steam/Proton games tuned on its own, is now part of Atom, together with the
+  controller: Settings › Atom › Game Keeper (was Controller) holds both. Its new "Steam games" section:
+  - Watching, on for everyone: notifications, driver changes (shaders compile again), and Steam's NVIDIA
+    shader cache, which breaks past 4 GiB (Game Keeper says so and gives the games handed over their own cache).
+  - Opt-in: keep DW-Proton up to date (the build before stays as "DW-Proton Previous"), and a bigger NVIDIA
+    shader cache that is never pruned.
+  - Games handed over (`gamekeeper adopt <appid>`): performance mode, a session log (`gamekeeper report`), an
+    fps log; each game listed with its last session and its cache.
+- The module's id is now `gamekeeper` (`gamepad` in settings.json still counts). Its parts start only where
+  they can work: the controller with `/dev/uinput`, the tuning with Steam.
+
 **Controller**
-- Settings, Controller explains the controller: a card on top for View + Menu (held a second: switch between the
+- Settings, Game Keeper explains the controller: a card on top for View + Menu (held a second: switch between the
   game and the desktop) and what every button does on the desktop, in a game, on the on-screen keyboard and in
   the launcher. Searching Settings for "frozen" or "buttons" finds it.
 - View + Menu now switches only the window in front, until it closes: a game's launcher can have the pointer

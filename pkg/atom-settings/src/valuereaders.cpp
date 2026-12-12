@@ -724,10 +724,13 @@ QString readAtomFeaturesValue(const QString &repoRoot)
     static const QStringList nativeIds{
         QStringLiteral("tiling"), QStringLiteral("islands"), QStringLiteral("keyboard_lights"),
         QStringLiteral("battery_saver"), QStringLiteral("boot_theme"), QStringLiteral("login_theme"),
-        QStringLiteral("gamepad"), QStringLiteral("tv_focus"), QStringLiteral("room"),
+        QStringLiteral("gamekeeper"), QStringLiteral("tv_focus"), QStringLiteral("room"),
     };
     int manualCount = 0;
-    for (const QString &id : nativeIds) {
+    for (QString id : nativeIds) {
+        if (id == QLatin1String("gamekeeper") && !mods.contains(id) && !feats.contains(id)) {
+            id = QStringLiteral("gamepad");     // (its id before it became Game Keeper)
+        }
         QString m;
         const QJsonObject mo = mods.value(id).toObject();
         if (mo.contains(QStringLiteral("mode"))) {

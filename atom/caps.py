@@ -49,6 +49,7 @@ def found():
         "vscode": bool(shutil.which("code")),
         "zen": (HOME / ".local/share/zen").is_dir() or bool(shutil.which("zen-browser")),
         "uinput": os.access("/dev/uinput", os.W_OK) and importlib.util.find_spec("evdev") is not None,
+        "steam": any((HOME / d / "steamapps").is_dir() for d in (".local/share/Steam", ".steam/steam")),
         "room_drivers": (HOME / ".config/atom-plasma/room.json").is_file(),
     }
 
@@ -65,7 +66,7 @@ FEATURES = {
     "update_check": (["arch", "claude"], "the daily check for important updates (Arch/CachyOS + Claude Code)"),
     "boot_theme": (["limine", "plymouth"], "boot menu and splash theming (Limine + Plymouth)"),
     "login_theme": (["plasma_login"], "the login screen follows the theme (Plasma Login Manager)"),
-    "gamepad": (["uinput"], "a game controller drives the desktop: pointer, scrolling, keys, the launcher, an on-screen keyboard"),
+    "gamekeeper": ([], "Game Keeper: a controller drives the desktop, Steam games stay tuned (Proton, shader caches)"),
     "tv_focus": ([], "single-TV display switch with EDID layout and window snapshot/restore"),
     "room": (["room_drivers"], "smart room lighting connector and UI shell (local drivers in ~/.config/atom-plasma/room.json)"),
 }
