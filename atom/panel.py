@@ -186,10 +186,10 @@ def argb(c, alpha):
 # Colorizer keeps and whether KWin blurs behind it.
 #   solid  : classic obsidian / white-frost glass
 #   satin  : bead-blasted anodized solid (opaque micro-grain tile, crisp metallic sheen, zero blur overhead)
-#   aurora : silky translucent palette mesh (Atom.LiquidBar mode 1 over KWin live blur)
+#   aurora : silky translucent palette mesh (Atom.LiquidBar, aurora_glass.frag, over KWin live blur)
 #   matte  : Sanded glass (frosted grain tile over KWin live blur)
 #   clear  : Blur (clean live KWin blur, lightly tinted)
-#   liquid : Liquid glass (Atom.LiquidBar mode 0: Snell refraction + chromatic dispersion + Fresnel bevel)
+#   liquid : Liquid glass (Atom.LiquidBar: Atom.LiquidGlass lenses, the launcher's jewel in tinted glass)
 #   none   : Clear (clean tint over the sharp wallpaper, no blur)
 BAR_STYLES = {
     "solid": (1.0, True),

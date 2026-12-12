@@ -23,7 +23,7 @@ Item {
     readonly property url grain: Qt.resolvedUrl("grain.png")       // the matte finish's grain (Backdrop, previews)
     readonly property url liquidBackdropShader: Qt.resolvedUrl("liquid_backdrop.frag.qsb")
     readonly property url auroraBackdropShader: Qt.resolvedUrl("aurora_backdrop.frag.qsb")
-    readonly property url opticalGlassShader: Qt.resolvedUrl("liquid_glass.frag.qsb")
+    readonly property url auroraGlassShader: Qt.resolvedUrl("aurora_glass.frag.qsb")
     // The two styles, the same on every surface that wears them (measured on screenshots: the launcher and the
     // power page must match): the grain is always the TOP layer of a backdrop (over its veil and any scrim:
     // under a veil it faded to half), at this strength; the glass's veil is the power page's.

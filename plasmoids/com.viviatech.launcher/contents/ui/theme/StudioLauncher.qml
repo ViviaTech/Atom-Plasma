@@ -63,7 +63,7 @@ Column {
                 onStatusChanged: if (status === Image.Ready) Qt.callLater(() => pvBlurSrc.scheduleUpdate())
             }
         }
-        ShaderEffectSource { id: pvSharpSrc; sourceItem: pvSharpHolder; hideSource: true; live: false; smooth: true }
+        ShaderEffectSource { id: pvSharpSrc; sourceItem: pvSharpHolder; hideSource: true; live: false; smooth: true; mipmap: true }
         ShaderEffectSource { id: pvBlurSrc; sourceItem: pvBlurHolder; hideSource: true; live: false; smooth: true }
     }
     onWallChanged: Qt.callLater(refreshPvTex)
@@ -303,29 +303,17 @@ Column {
                             readonly property var sharpTex: pvSharpSrc
                             readonly property var blurTex: pvBlurSrc
                         }
-                        // On Liquid glass card, show a clean curved optical lens pane inset so edge refraction reads unmistakably
-                        ShaderEffect {
+                        // On the Liquid glass card: a pane of the glass inset, so its rim reads
+                        LiquidGlass {
                             visible: bc.st === "liquid"
                             x: lc.d(14); y: lc.d(14); width: parent.width - lc.d(28); height: parent.height - lc.d(28)
-                            fragmentShader: Prefs.opticalGlassShader
-                            readonly property size boxSize: Qt.size(width, height)
-                            readonly property point rectPos: Qt.point(x, y)
-                            readonly property size screenSize: Qt.size(parent.width, parent.height)
-                            readonly property real bevel: lc.d(13)
-                            readonly property real dpr: 1
-                            readonly property vector4d radii: Qt.vector4d(lc.d(14), lc.d(14), lc.d(14), lc.d(14))
-                            readonly property color tintColor: Qt.rgba(lc.lk.surfaceLowest.r, lc.lk.surfaceLowest.g, lc.lk.surfaceLowest.b, lc.lk.light ? 0.24 : 0.20)
-                            readonly property color rimA: lc.lk.primary
-                            readonly property color rimB: lc.lk.tertiary
-                            readonly property color rimC: lc.lk.secondary
-                            readonly property real glassAlpha: 0.86
-                            readonly property real frostMix: 0.36
-                            readonly property real isLight: lc.lk.light ? 1 : 0
-                            readonly property real isJewel: 0
-                            readonly property real flatBottom: 0
-                            readonly property real mode: 0
-                            readonly property var sharpTex: pvSharpSrc
-                            readonly property var blurTex: pvBlurSrc
+                            material: "card"
+                            radius: lc.d(14)
+                            dark: !lc.lk.light
+                            backdrop: bc.st === "liquid" ? pvSharpSrc : null
+                            backdropRect: Qt.rect(0, 0, parent.width, parent.height)
+                            screenPos: Qt.point(x, y)
+                            viewport: Qt.size(parent.width, parent.height)
                         }
                     }
 

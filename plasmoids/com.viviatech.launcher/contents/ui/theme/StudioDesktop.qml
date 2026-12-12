@@ -32,7 +32,7 @@ Column {
     readonly property string frost: targetVals._glassFull ? "file://" + targetVals._glassFull : wall
     readonly property bool hasFrost: !!targetVals._glassFull
 
-    // Shared compact bottom-cropped wallpaper textures for the Liquid / Aurora island preview cards (live: false)
+    // Shared compact bottom-cropped wallpaper textures for the Liquid (sharp) / Aurora (frosted) island preview cards (live: false)
     function refreshBarTex() {
         barSharpSrc.scheduleUpdate()
         barBlurSrc.scheduleUpdate()
@@ -71,7 +71,8 @@ Column {
                 onStatusChanged: if (status === Image.Ready) Qt.callLater(() => barBlurSrc.scheduleUpdate())
             }
         }
-        ShaderEffectSource { id: barSharpSrc; sourceItem: barSharpHolder; hideSource: true; live: false; smooth: true }
+        // (mipmapped: Liquid glass reads it blurred by mip level)
+        ShaderEffectSource { id: barSharpSrc; sourceItem: barSharpHolder; hideSource: true; live: false; smooth: true; mipmap: true }
         ShaderEffectSource { id: barBlurSrc; sourceItem: barBlurHolder; hideSource: true; live: false; smooth: true }
     }
     onWallChanged: Qt.callLater(refreshBarTex)
@@ -212,30 +213,43 @@ Column {
                                     color: Qt.rgba(0, 0, 0, dc.lk.light ? 0.16 : 0.40)
                                 }
 
-                                // GPU shader islands (Liquid glass, Aurora): real optical shader!
-                                ShaderEffect {
-                                    visible: ic.isShader
+                                // Liquid glass islands (LiquidGlass: the jewel in tinted glass), notches whose
+                                // body goes on past the picture's edges
+                                LiquidGlass {
+                                    visible: ic.st === "liquid"
                                     anchors.fill: parent
-                                    fragmentShader: Prefs.opticalGlassShader
+                                    readonly property real ext: Math.round(height * 0.5)
+                                    readonly property real padL: isl.modelData.tl > 0 ? 0 : ext
+                                    body: Qt.rect(-padL, 0, width + padL + (isl.modelData.tr > 0 ? 0 : ext), height + ext)
+                                    radii: Qt.vector4d(barRow.nr, barRow.nr, 0, 0)
+                                    material: isl.modelData.jewel ? "tinted" : "lens"
+                                    dark: !dc.lk.light
+                                    tintColor: isl.modelData.jewel ? dc.lk.primary : (dark ? "#000000" : "#ffffff")
+                                    pageColor: dc.lk.surfaceLowest
+                                    backdrop: ic.st === "liquid" ? barSharpSrc : null
+                                    backdropRect: Qt.rect(0, 0, ic.picW, ic.picH)
+                                    screenPos: Qt.point(isl.x, ic.picH - barRow.height)
+                                    viewport: Qt.size(ic.picW, ic.picH)
+                                }
+                                // Aurora islands
+                                ShaderEffect {
+                                    visible: ic.st === "aurora"
+                                    anchors.fill: parent
+                                    fragmentShader: Prefs.auroraGlassShader
                                     readonly property size boxSize: Qt.size(width, height)
                                     readonly property point rectPos: Qt.point(isl.x, ic.picH - barRow.height)
                                     readonly property size screenSize: Qt.size(ic.picW, ic.picH)
                                     readonly property real bevel: dc.d(10)
                                     readonly property real dpr: 1
                                     readonly property vector4d radii: Qt.vector4d(isl.modelData.tl, isl.modelData.tr, 0, 0)
-                                    readonly property color baseTint: dc.lk.light ? Tokens.neutral.light : dc.lk.surfaceLowest
-                                    readonly property color tintColor: Qt.rgba(baseTint.r, baseTint.g, baseTint.b,
-                                        ic.shaderMode > 0.5 ? 1.0 : (dc.lk.light ? 0.34 : 0.24))
-                                    readonly property color rimA: (isl.modelData.jewel || ic.shaderMode > 0.5) ? dc.lk.primary : isl.acc
-                                    readonly property color rimB: (isl.modelData.jewel || ic.shaderMode > 0.5) ? dc.lk.tertiary : isl.acc
+                                    readonly property color tintColor: dc.lk.light ? Tokens.neutral.light : dc.lk.surfaceLowest
+                                    readonly property color rimA: dc.lk.primary
+                                    readonly property color rimB: dc.lk.tertiary
                                     readonly property color rimC: dc.lk.secondary
-                                    readonly property real glassAlpha: isl.modelData.jewel ? 0.92 : (ic.shaderMode > 0.5 ? 0.90 : 0.84)
-                                    readonly property real frostMix: isl.modelData.jewel ? 0.32 : 0.30
+                                    readonly property real glassAlpha: isl.modelData.jewel ? 0.92 : 0.90
                                     readonly property real isLight: dc.lk.light ? 1 : 0
                                     readonly property real isJewel: isl.modelData.jewel ? 1 : 0
                                     readonly property real flatBottom: 1
-                                    readonly property real mode: ic.shaderMode
-                                    readonly property var sharpTex: barSharpSrc
                                     readonly property var blurTex: barBlurSrc
                                 }
 

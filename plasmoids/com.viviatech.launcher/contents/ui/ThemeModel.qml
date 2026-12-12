@@ -420,7 +420,7 @@ Item {
             B("aurora", "Aurora", "Silky translucent palette mesh islands & popups tinted smoothly across your screen's accents."),
             B("matte", "Sanded glass", "Frosted wallpaper softly through fine sandblasted grain over live blur."),
             B("clear", "Blur", "Clean real-time blur of what's behind, lightly tinted, with no grain."),
-            B("liquid", "Liquid glass", "Curved optical bevel islands & popups with real Snell's-law refraction and Fresnel rims."),
+            B("liquid", "Liquid glass", "Clear lens islands that bend the wallpaper at their rims, and popups in frosted liquid cards."),
             B("none", "Clear", "A sleek translucent tint straight over the sharp wallpaper with no blur."),
         ] })
         // keyboard lighting: one row per keyboard, each its own: which screen it follows (its colours come from that

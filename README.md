@@ -49,7 +49,7 @@ Both the **Launcher & Power Page backdrop** (`Theme → Launcher → Backdrop`) 
 | **Aurora** | `aurora` | Velvety multi-lobe ambient silk mesh woven smoothly from your wallpaper's `primary`, `secondary`, and `tertiary` accents with triangular-PDF dithering (zero 8-bit banding). |
 | **Sanded glass** | `matte` | Softly frosted wallpaper under fine sandblasted grain — warm, architectural, zero banding. |
 | **Blur** | `clear` | Clean real-time KWin blur of whatever sits behind, open windows included, lightly tinted and grain-free. |
-| **Liquid glass** | `liquid` | Single-pass GPU optical glass: real **Snell's-law light refraction**, **Cauchy RGB chromatic dispersion**, curved plano-convex bevels, and **Schlick Fresnel** specular highlights over cached screen textures (**0% idle GPU**; zero extra blur passes). |
+| **Liquid glass** | `liquid` | Islands are clear lenses (`Atom.LiquidGlass`, a native port of [Liquid Glass UI](https://github.com/bilalgursen/liquid-glass)'s material): the wallpaper bends, blurs and splits into colour toward the rims, the scene around them shows in the edges, and popups are frosted liquid cards. The launcher backdrop is single-pass refracting glass. Both read cached screen textures (**0% idle GPU**). |
 | **Clear** | `none` | Unfiltered sharp wallpaper with an adaptive contrast veil (launcher) or sleek translucent tint (islands). |
 
 Set them live from the Theme page or the CLI:

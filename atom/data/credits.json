@@ -19,7 +19,8 @@
         {"name": "Klassy", "pkg": "klassy", "what": "window titlebars and shadows", "license": "GPL-2.0-only", "url": "https://github.com/paulmcauley/klassy", "by": "Paul McAuley", "optional": true},
         {"name": "Better Blur DX", "pkg": "kwin-effects-better-blur-dx", "what": "blur behind the glass", "license": "GPL-3.0-or-later", "url": "https://github.com/xarblu/kwin-effects-better-blur-dx", "optional": true},
         {"name": "Krohnkite", "path": "~/.local/share/kwin/scripts/krohnkite", "what": "auto-tiling, per screen", "license": "MIT", "url": "https://github.com/anametologin/krohnkite", "optional": true},
-        {"name": "Scale and Fading popups", "what": "the window and popup effects started from these KWin effects", "license": "GPL-2.0-or-later", "url": "https://invent.kde.org/plasma/kwin", "by": "Vlad Zahorodnii"}
+        {"name": "Scale and Fading popups", "what": "the window and popup effects started from these KWin effects", "license": "GPL-2.0-or-later", "url": "https://invent.kde.org/plasma/kwin", "by": "Vlad Zahorodnii"},
+        {"name": "Liquid Glass UI", "what": "the liquid glass material (its shader, ported to Atom's LiquidGlass)", "license": "MIT", "url": "https://github.com/bilalgursen/liquid-glass", "by": "Bilal Abdullah Gürşen"}
       ]
     },
     {

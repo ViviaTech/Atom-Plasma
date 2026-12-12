@@ -6,8 +6,8 @@ import QtQuick.Window
 // The rice's one glass for every shell panel (the sheet, notification cards, the launcher's cards):
 // obsidian over KWin's blur (BlurBehind on the window, set by whoever owns it), a breath of white light
 // along the top, a hairline rim running rimA -> rimB like the bar's islands, and a soft neutral shadow.
-// When `liquid` is true (with `pal` and `screenSize`), renders single-pass Apple Liquid Glass optics
-// (Snell refraction, chromatic dispersion, curved Fresnel bevel) aligned to `screenPos` over KWin's blur.
+// With a shader style (`glassStyle` "liquid" | "aurora", or `liquid`) and `pal` + `screenSize`, it is drawn by
+// that style's shader instead, aligned to the wallpaper at `screenPos`: liquid = LiquidGlass's card material.
 // Size it like a Rectangle. Colours are plain values: Glass knows nothing of palettes unless `liquid` is set.
 Item {
     id: g
@@ -28,14 +28,23 @@ Item {
     readonly property bool liquidActive: activeStyle !== "" && !!pal && screenSize.width > 1 && screenSize.height > 1
     readonly property real shaderMode: activeStyle === "aurora" ? 1 : 0
 
+    readonly property bool liquidCard: liquidActive && shaderMode < 0.5
     RectangularShadow {
         anchors.fill: parent
         visible: g.lift > 0.01
         radius: g.radius
-        blur: 34
-        spread: -6
-        offset.y: 10
-        color: Qt.rgba(0, 0, 0, 0.42 * g.lift)
+        blur: g.liquidCard ? 36 : 34
+        spread: g.liquidCard ? 0 : -6
+        offset.y: g.liquidCard ? 16.5 : 10
+        color: Qt.rgba(0, 0, 0, (g.liquidCard ? 0.08 : 0.42) * g.lift)
+    }
+    RectangularShadow {
+        anchors.fill: parent
+        visible: g.liquidCard && g.lift > 0.01
+        radius: g.radius
+        blur: 56
+        offset.y: 26.4
+        color: Qt.rgba(0, 0, 0, 0.08 * g.lift)
     }
     Rectangle {
         anchors.fill: parent
@@ -74,63 +83,65 @@ Item {
         }
     }
 
-    // Apple Liquid Glass popup surface: instantiated ONLY when bar.style === "liquid"
+    // Liquid glass (LiquidGlass.qml, the "card" material) or aurora (aurora_glass.frag): only while a
+    // shader style is on. Liquid reads the screen-fitted wallpaper, mipmapped; aurora the frosted one.
     Loader {
         anchors.fill: parent
         active: g.liquidActive
-        sourceComponent: Item {
-            id: lg
-            anchors.fill: parent
-            readonly property real dpr: g.Window.window && g.Window.window.devicePixelRatio ? g.Window.window.devicePixelRatio : 1
-            readonly property string wallSource: g.pal && g.pal.wallpaper ? "file://" + g.pal.wallpaper : ""
-            readonly property string sharpSource: g.pal && g.pal.values && g.pal.values._wallFit ? "file://" + g.pal.values._wallFit : wallSource
-            readonly property bool hasWallFit: !!(g.pal && g.pal.values && g.pal.values._wallFit)
-            readonly property string frostSource: g.pal && g.pal.values && g.pal.values._glassFull ? "file://" + g.pal.values._glassFull : wallSource
-            readonly property bool hasFrost: !!(g.pal && g.pal.values && g.pal.values._glassFull)
-
-            function refreshTextures() {
-                gSharpSrc.scheduleUpdate()
-                gBlurSrc.scheduleUpdate()
+        sourceComponent: g.shaderMode > 0.5 ? auroraComp : liquidComp
+    }
+    Component {
+        id: liquidComp
+        Item {
+            id: lq
+            readonly property var vals: g.pal && g.pal.values ? g.pal.values : ({})
+            readonly property bool fitted: !!vals._wallFit
+            Image {
+                id: wallTex
+                visible: false
+                source: lq.fitted ? "file://" + lq.vals._wallFit : (g.pal && g.pal.wallpaper ? "file://" + g.pal.wallpaper : "")
+                // the screen at its logical size: the card's frost and pull never read finer than that
+                sourceSize: Qt.size(Math.ceil(g.screenSize.width), Math.ceil(g.screenSize.height))
+                mipmap: true
+                smooth: true
+                cache: false
+                asynchronous: true
             }
-            Item {
-                id: gSharpHolder
-                width: Math.max(1, g.screenSize.width); height: Math.max(1, g.screenSize.height)
-                visible: true
-                Image {
-                    anchors.fill: parent
-                    fillMode: Image.PreserveAspectCrop
-                    asynchronous: true
-                    smooth: true
-                    source: lg.sharpSource
-                    sourceSize: lg.hasWallFit ? Qt.size(0, 0) : Qt.size(Math.min(1600, Math.ceil(g.screenSize.width)), Math.min(900, Math.ceil(g.screenSize.height)))
-                    onStatusChanged: if (status === Image.Ready) Qt.callLater(() => gSharpSrc.scheduleUpdate())
-                }
+            LiquidGlass {
+                anchors.fill: parent
+                visible: g.width > 2 && g.height > 2
+                material: "card"
+                radius: Math.min(g.radius, Math.min(width, height) / 2)
+                dark: !(g.pal && g.pal.light)
+                backdrop: wallTex
+                backdropRect: Qt.rect(0, 0, g.screenSize.width, g.screenSize.height)
+                screenPos: g.screenPos
+                viewport: g.screenSize
             }
+        }
+    }
+    Component {
+        id: auroraComp
+        Item {
+            id: au
+            readonly property var vals: g.pal && g.pal.values ? g.pal.values : ({})
+            readonly property bool hasFrost: !!vals._glassFull
+            readonly property string frostSource: hasFrost ? "file://" + vals._glassFull : (g.pal && g.pal.wallpaper ? "file://" + g.pal.wallpaper : "")
             Item {
                 id: gBlurHolder
                 width: Math.max(1, Math.round(g.screenSize.width / 4))
                 height: Math.max(1, Math.round(g.screenSize.height / 4))
-                visible: true
                 Image {
                     anchors.fill: parent
                     fillMode: Image.PreserveAspectCrop
                     asynchronous: true
                     smooth: true
-                    source: lg.frostSource
-                    sourceSize.width: lg.hasFrost ? 0 : 480
-                    layer.enabled: !lg.hasFrost
+                    source: au.frostSource
+                    sourceSize.width: au.hasFrost ? 0 : 480
+                    layer.enabled: !au.hasFrost
                     layer.effect: MultiEffect { autoPaddingEnabled: false; blurEnabled: true; blur: 1; blurMax: 64; saturation: 0.3 }
                     onStatusChanged: if (status === Image.Ready) Qt.callLater(() => gBlurSrc.scheduleUpdate())
                 }
-            }
-            ShaderEffectSource {
-                id: gSharpSrc
-                sourceItem: gSharpHolder
-                hideSource: true
-                live: false
-                smooth: true
-                textureSize: Qt.size(Math.min(1600, Math.max(1, Math.round(g.screenSize.width))),
-                                     Math.min(900, Math.max(1, Math.round(g.screenSize.height))))
             }
             ShaderEffectSource {
                 id: gBlurSrc
@@ -139,36 +150,30 @@ Item {
                 live: false
                 smooth: true
             }
-            onSharpSourceChanged: Qt.callLater(() => gSharpSrc.scheduleUpdate())
             onFrostSourceChanged: Qt.callLater(() => gBlurSrc.scheduleUpdate())
             Connections {
                 target: g
-                function onScreenSizeChanged() { Qt.callLater(lg.refreshTextures) }
+                function onScreenSizeChanged() { Qt.callLater(() => gBlurSrc.scheduleUpdate()) }
             }
-            Component.onCompleted: Qt.callLater(refreshTextures)
-
+            Component.onCompleted: Qt.callLater(() => gBlurSrc.scheduleUpdate())
             ShaderEffect {
                 anchors.fill: parent
                 visible: g.width > 2 && g.height > 2
-                fragmentShader: Qt.resolvedUrl("liquid_glass.frag.qsb")
+                fragmentShader: Prefs.auroraGlassShader
                 readonly property size boxSize: Qt.size(width, height)
                 readonly property point rectPos: g.screenPos
                 readonly property size screenSize: g.screenSize
                 readonly property real bevel: Math.min(18, Math.max(10, Math.min(width, height) * 0.14))
-                readonly property real dpr: lg.dpr
+                readonly property real dpr: g.Window.window && g.Window.window.devicePixelRatio ? g.Window.window.devicePixelRatio : 1
                 readonly property vector4d radii: Qt.vector4d(g.radius, g.radius, g.radius, g.radius)
-                readonly property color tintColor: Qt.rgba(g.fill.r, g.fill.g, g.fill.b,
-                    g.shaderMode > 0.5 ? 1.0 : (g.pal && g.pal.light ? 0.44 : 0.38))
+                readonly property color tintColor: g.fill
                 readonly property color rimA: g.rimA
                 readonly property color rimB: g.rimB
                 readonly property color rimC: g.pal ? g.pal.secondary : g.rimB
-                readonly property real glassAlpha: g.shaderMode > 0.5 ? 0.90 : (g.pal && g.pal.light ? 0.88 : 0.85)
-                readonly property real frostMix: g.pal && g.pal.light ? 0.60 : 0.56
+                readonly property real glassAlpha: 0.90
                 readonly property real isLight: g.pal && g.pal.light ? 1 : 0
                 readonly property real isJewel: 0
                 readonly property real flatBottom: 0
-                readonly property real mode: g.shaderMode
-                readonly property var sharpTex: gSharpSrc
                 readonly property var blurTex: gBlurSrc
             }
         }

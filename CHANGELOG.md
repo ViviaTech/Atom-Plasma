@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+**Liquid glass**
+- The Liquid glass island style has a new material, ported from Liquid Glass UI: the islands are clear
+  lenses that bend, blur and split the wallpaper into colour toward their rims and catch the scene around
+  them in their edges; the launcher's jewel is tinted glass; popups are frosted liquid cards.
+- Developers: it is one QML type, `LiquidGlass` in `import Atom`, with lens, card and tinted materials;
+  `tools/glass/preview.py` shows it over a screen's wallpaper.
+
 **Selectors**
 - The highlight that marks the focus is snappier: it no longer slides from item to item, it fades in where it
   lands while the old one fades out round its own item. On the Theme page, Atom Manager, Games and in Atom Settings.
